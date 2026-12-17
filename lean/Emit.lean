@@ -18,7 +18,9 @@ def main (args : List String) : IO Unit := do
   IO.FS.createDirAll dir
   IO.FS.writeFile s!"{dir}/aarch64.S" <|
     header "aarch64" ++ Arm.printFunction "vb64_encode_neon" Arm.encode ++ "\n" ++
-    Arm.printFunction "vb64_decode_neon" Arm.decode ++ "\n" ++ footer
+    Arm.printFunction "vb64_decode_neon" Arm.decode ++ "\n" ++
+    Arm.printFunction "vb64_encode_neon_dit" Arm.encodeDit ++ "\n" ++
+    Arm.printFunction "vb64_decode_neon_dit" Arm.decodeDit ++ "\n" ++ footer
   IO.FS.writeFile s!"{dir}/x86_64.S" <|
     header "x86_64" ++ ".intel_syntax noprefix\n" ++
     X86.printFunction "vb64_encode_ssse3" X86.encodeSsse3 ++ "\n" ++

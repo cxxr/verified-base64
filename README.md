@@ -9,13 +9,13 @@ if the checked-in assembly differs from what Lean prints.
 
 ## What is proven
 
-| Property | AArch64 (`vb64_*_neon`) | x86-64 (`vb64_*_avx2`, `vb64_*_ssse3`, `vb64_*_x64`) | ARMv7-A (`vb64_*_armv7_neon`) |
+| Property | AArch64 (`vb64_*_neon`, `vb64_*_neon_dit`) | x86-64 (`vb64_*_avx2`, `vb64_*_ssse3`, `vb64_*_x64`) | ARMv7-A (`vb64_*_armv7_neon`) |
 |---|---|---|---|
 | Spec: `decode (encode x) = some x`, `decode y = some x → encode x = y`, decode injective | `SpecProofs.lean` | (same spec) | (same spec) |
-| Functional correctness of encode | `encode_correct` | `encodeAvx2_correct`, `encodeSsse3_correct`, `encodeScalar_correct` | `encodeArmv7_correct` |
-| Functional correctness of decode | `decode_correct` | `decodeAvx2_correct`, `decodeSsse3_correct`, `decodeScalar_correct` | `decodeArmv7_correct` |
-| Constant time (no secret-dependent branches or addresses) | `encode_ct`, `decode_ct` | `encodeAvx2_ct`, `decodeAvx2_ct`, `encodeSsse3_ct`, `decodeSsse3_ct`, `encodeScalar_ct`, `decodeScalar_ct` | `encodeArmv7_ct`, `decodeArmv7_ct` |
-| Callee-saved registers preserved (AAPCS64 x18–x30 and all of v8–v15; SysV rbx, rbp, rsp, r12–r15) | `encode_abi`, `decode_abi` | `*_abi` | `encodeArmv7_abi`, `decodeArmv7_abi` (AAPCS r4–r11, sp, lr, d8–d15) |
+| Functional correctness of encode | `encode_correct`, `encodeDit_correct` | `encodeAvx2_correct`, `encodeSsse3_correct`, `encodeScalar_correct` | `encodeArmv7_correct` |
+| Functional correctness of decode | `decode_correct`, `decodeDit_correct` | `decodeAvx2_correct`, `decodeSsse3_correct`, `decodeScalar_correct` | `decodeArmv7_correct` |
+| Constant time (no secret-dependent branches or addresses) | `encode_ct`, `decode_ct`, `encodeDit_ct`, `decodeDit_ct` | `encodeAvx2_ct`, `decodeAvx2_ct`, `encodeSsse3_ct`, `decodeSsse3_ct`, `encodeScalar_ct`, `decodeScalar_ct` | `encodeArmv7_ct`, `decodeArmv7_ct` |
+| Callee-saved registers preserved (AAPCS64 x18–x30 and all of v8–v15; SysV rbx, rbp, rsp, r12–r15) | `encode_abi`, `decode_abi`, `encodeDit_abi`, `decodeDit_abi` | `*_abi` | `encodeArmv7_abi`, `decodeArmv7_abi` (AAPCS r4–r11, sp, lr, d8–d15) |
 
 **`encode_correct`** (`lean/VB64/Arm/EncodeMain.lean`): if the source and
 destination do not wrap the address space and do not overlap, the encoder
@@ -28,6 +28,20 @@ writes only within `dst[0, n/4*3)`. If `VB64.decode input = some out`, it
 returns `out.length` and `out` is a prefix of what it wrote. If the input is
 invalid (`none`), it returns −1. That covers bad length, bad characters,
 misplaced padding, and non-zero bits under padding.
+
+**DIT on AArch64** (`lean/VB64/Arm/Dit.lean`): on CPUs with FEAT_DIT,
+`vb64_encode` and `vb64_decode` call `vb64_*_neon_dit`, which run the same
+code with PSTATE.DIT (data-independent timing) on. Each reads DIT into x4,
+turns it on if it was off, and turns it off again on return only if it was off
+at entry. `encodeDit_dit` and `decodeDit_dit` prove three things. The function
+body starts with DIT on. It never writes DIT (`encode_keepsDit`,
+`decode_keepsDit`), so every instruction of encoding and decoding runs with
+DIT on. On return DIT is what the caller had. `encodeDit_ct` and
+`decodeDit_ct` show the trace depends only on x0..x2 and on the caller's DIT
+setting. There is no switch to turn this off: `src/dispatch.c` uses the DIT
+entry points whenever the OS reports FEAT_DIT (`hw.optional.arm.FEAT_DIT` on
+macOS, `HWCAP_DIT` on Linux) and falls back to `vb64_*_neon` only on CPUs
+without it, such as Graviton2 and the Raspberry Pi 4 and 5.
 
 The x86-64 theorems (`lean/VB64/X86/EncodeMain.lean`, `DecodeMain.lean`,
 `Avx.lean`, `DecodeAvx.lean`) state the same properties for the SysV registers
@@ -108,8 +122,9 @@ You must trust the following. Everything else is checked by Lean.
   on the same terms as the other ISA models, and the AAPCS.
 
 Assumptions outside the model: the platform ABI (AAPCS64 / System V AMD64),
-data-independent timing of the instructions used (on Arm, enable DIT for a hard
-guarantee), and no speculative-execution side channels (Spectre is not
+data-independent timing of the instructions used (on AArch64 with FEAT_DIT the
+library turns DIT on itself; the model of `mrs`/`msr DIT` is trusted like the
+rest of `Arm/Isa.lean`), and no speculative-execution side channels (Spectre is not
 modeled).
 
 ## Layout
@@ -122,6 +137,7 @@ lean/VB64/Arm/{Isa,Code}.lean          AArch64 model and the two NEON functions
 lean/VB64/Arm/Safety.lean              constant time and ABI
 lean/VB64/Arm/Encode*.lean             encode correctness
 lean/VB64/Arm/Decode*.lean             decode correctness
+lean/VB64/Arm/Dit.lean                 the DIT entry points: correctness, DIT on and restored, CT, ABI
 lean/VB64/X86/{Isa,Code,Safety}.lean   x86-64 model, AVX2, SSSE3 and scalar functions, CT and ABI
 lean/VB64/X86/{Lemmas,Vec}.lean        x86-64 step lemmas and SSE lane functions
 lean/VB64/X86/Encode*.lean             x86-64 encode correctness
@@ -221,6 +237,24 @@ On x86-64 (Intel Xeon Platinum 8375C, Ice Lake, 2.9 GHz; GB/s of input):
 Dispatch picks AVX2 where the CPU and OS support it. Under Rosetta 2 the
 AVX2 path is slower than SSSE3, so Rosetta numbers say nothing about native
 chips.
+
+The NEON table above is for the functions without DIT, or for a caller that
+already runs with DIT on. DIT itself costs nothing on the M5 Pro, but each
+write to it costs about 9 ns. When the caller has DIT off, `vb64_*_neon_dit`
+writes it twice per call, about 25 ns in all:
+
+| bytes | encode, DIT off at entry | encode, DIT on at entry | decode, DIT off at entry | decode, DIT on at entry |
+|---:|---:|---:|---:|---:|
+| 16 | 0.57 | 5.8 | 0.41 | 0.65 |
+| 64 | 2.2 | 14.4 | 1.5 | 2.3 |
+| 256 | 7.1 | 20.9 | 4.9 | 7.0 |
+| 1 KiB | 14.8 | 23.6 | 10.6 | 12.9 |
+| 4 KiB | 21.3 | 24.5 | 14.9 | 15.9 |
+| 1 MiB | 24.7 | 23.8 | 17.2 | 17.0 |
+
+Code that makes many short calls can turn DIT on once around the whole batch
+(`msr DIT, #1`, or `crypto/subtle.WithDataIndependentTiming` in Go 1.24+). The
+library then never writes it.
 
 On AArch64, input that does not fill a 48-byte NEON block goes 12 bytes at a
 time through a table-shuffle path (`encVec12`), and the last group or two reuse

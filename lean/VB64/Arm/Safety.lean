@@ -29,6 +29,7 @@ def okI : Instr → Bool
   | .umov d _ | .umovw d _ => !isPub d
   | .vtable .. | .movi .. | .ushr .. | .shl .. | .vand .. | .vorr .. | .vsub ..
   | .tbl4 .. | .tbx4 .. | .umaxv .. | .ushl .. | .insw .. => true
+  | .mrsDit _ | .ditSet _ => false
 
 def okC : Cond → Bool
   | .geu r _ | .eqi r _ | .aligned4 r => isPub r
@@ -84,6 +85,7 @@ theorem okI_sound : ∀ i, okI i = true → ∀ s₁ s₂, pubOf s₁ = pubOf s�
   case umov | umovw => exact ⟨rfl, pubOf_setX h _ (fun hd => by simp_all)⟩
   case ldrq => exact ⟨by simp [leak, hx _ hi], by simp [step, h]⟩
   case strq => exact ⟨by simp [leak, hx _ hi], by simp [step, h]⟩
+  case mrsDit | ditSet => exact absurd hi (by decide)
   all_goals exact ⟨rfl, by simp [step, h]⟩
 
 def ctCert : Isa.CTCert isa where
@@ -120,7 +122,7 @@ def preserved (s : State) : (Fin 13 → BitVec 64) × (Fin 8 → V) :=
 def writesX : Instr → Option Reg
   | .movz d _ | .addi d _ _ | .subi d _ _ | .add d _ _ | .sub d _ _ | .and d _ _ | .orr d _ _
   | .eor d _ _ | .bic d _ _ | .orn d _ _ | .lsli d _ _ | .lsri d _ _ | .asri d _ _ | .andm d _ _
-  | .ldrb d _ _ | .umov d _ | .umovw d _ => some d
+  | .ldrb d _ _ | .umov d _ | .umovw d _ | .mrsDit d => some d
   | .ld3 _ n | .ld4 _ n | .st3 _ n | .st4 _ n => some n
   | _ => none
 

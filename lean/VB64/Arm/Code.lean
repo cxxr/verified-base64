@@ -154,4 +154,17 @@ def decodeFinal : List Instr :=
 
 def decode : P := .seq decodeBody (.block decodeFinal)
 
+/-! ## Running under PSTATE.DIT
+
+`vb64_encode_neon_dit` / `vb64_decode_neon_dit` (FEAT_DIT required): read DIT
+into x4, turn it on if it was off, run the function, and turn it off again
+only if it was off at entry. -/
+
+def ditOn : P := .ite (.eqi 4 0) (.block [ditSet true]) (.block [])
+def ditOff : P := .ite (.eqi 4 0) (.block [ditSet false]) (.block [])
+def withDit (p : P) : P := .seq (.block [mrsDit 4]) (.seq ditOn (.seq p ditOff))
+
+def encodeDit : P := withDit encode
+def decodeDit : P := withDit decode
+
 end VB64.Arm

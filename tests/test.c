@@ -28,12 +28,38 @@ static guarded galloc(size_t n) {
 }
 static void gfree(guarded g) { munmap(g.base, g.maplen); }
 
+typedef size_t (*encf)(uint8_t *, const uint8_t *, size_t);
+typedef ptrdiff_t (*decf)(uint8_t *, const uint8_t *, size_t);
+static encf enc_fn = vb64_encode;
+static decf dec_fn = vb64_decode;
+
+#if defined(__aarch64__)
+size_t vb64_encode_neon(uint8_t *, const uint8_t *, size_t);
+ptrdiff_t vb64_decode_neon(uint8_t *, const uint8_t *, size_t);
+/* Only valid on CPUs with FEAT_DIT. */
+static unsigned long dit_get(void) { unsigned long v; __asm__ volatile("mrs %0, S3_3_C4_C2_5" : "=r"(v)); return v; }
+static void dit_on(void) { __asm__ volatile(".inst 0xd503415f" ::: "memory"); }
+static void dit_off(void) { __asm__ volatile(".inst 0xd503405f" ::: "memory"); }
+#endif
+/* When set, every call must leave DIT as it found it. */
+static int check_dit = 0;
+static unsigned long dit_want;
+static void dit_check(const char *what, size_t n) {
+#if defined(__aarch64__)
+  if (check_dit) CHECK(dit_get() == dit_want, "%s n=%zu changed DIT", what, n);
+#else
+  (void)what; (void)n;
+#endif
+}
+
 static void check_encode(const uint8_t *in, size_t n) {
   guarded src = galloc(n), dst = galloc(VB64_ENCODED_LEN(n));
   memcpy(src.p, in, n);
   uint8_t *ref = malloc(VB64_ENCODED_LEN(n) + 1);
   size_t rl = ref_encode(ref, in, n);
-  size_t l = vb64_encode(dst.p, src.p, n);
+  dit_check("encode", n);
+  size_t l = enc_fn(dst.p, src.p, n);
+  dit_check("encode", n);
   CHECK(l == rl, "encode len n=%zu got %zu want %zu", n, l, rl);
   CHECK(memcmp(dst.p, ref, rl) == 0, "encode bytes n=%zu", n);
   free(ref); gfree(src); gfree(dst);
@@ -44,28 +70,29 @@ static void check_decode(const uint8_t *in, size_t n) {
   memcpy(src.p, in, n);
   uint8_t *ref = malloc(n + 1);
   ptrdiff_t rl = ref_decode(ref, in, n);
-  ptrdiff_t l = vb64_decode(dst.p, src.p, n);
+  dit_check("decode", n);
+  ptrdiff_t l = dec_fn(dst.p, src.p, n);
+  dit_check("decode", n);
   CHECK(l == rl, "decode len n=%zu got %td want %td [%.*s]", n, l, rl, (int)(n < 80 ? n : 80), in);
   if (rl >= 0 && l == rl) CHECK(memcmp(dst.p, ref, (size_t)rl) == 0, "decode bytes n=%zu", n);
   free(ref); gfree(src); gfree(dst);
 }
 
-int main(void) {
-  printf("implementation: %s\n", vb64_impl());
+static void suite(void) {
   static const char *rfc[][2] = {
     {"", ""}, {"f", "Zg=="}, {"fo", "Zm8="}, {"foo", "Zm9v"},
     {"foob", "Zm9vYg=="}, {"fooba", "Zm9vYmE="}, {"foobar", "Zm9vYmFy"}};
   for (int i = 0; i < 7; i++) {
     uint8_t out[16]; size_t n = strlen(rfc[i][0]);
-    size_t l = vb64_encode(out, (const uint8_t *)rfc[i][0], n);
+    size_t l = enc_fn(out, (const uint8_t *)rfc[i][0], n);
     CHECK(l == strlen(rfc[i][1]) && !memcmp(out, rfc[i][1], l), "rfc encode %d", i);
-    ptrdiff_t d = vb64_decode(out, (const uint8_t *)rfc[i][1], strlen(rfc[i][1]));
+    ptrdiff_t d = dec_fn(out, (const uint8_t *)rfc[i][1], strlen(rfc[i][1]));
     CHECK(d == (ptrdiff_t)n && !memcmp(out, rfc[i][0], n), "rfc decode %d", i);
   }
   static const char *bad[] = {"Zg", "Zg=", "Zh==", "Zm9=", "Z===", "====", "Zg==Zg==", "Zm9v\n", "Zm 9", "Zm9v=AAA", ("\x80" "AAA"), "AA\xff="};
   for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
     uint8_t out[16];
-    CHECK(vb64_decode(out, (const uint8_t *)bad[i], strlen(bad[i])) == -1, "accepted bad %zu", i);
+    CHECK(dec_fn(out, (const uint8_t *)bad[i], strlen(bad[i])) == -1, "accepted bad %zu", i);
   }
 
   uint8_t *buf = malloc(1 << 16), *enc = malloc(1 << 17);
@@ -99,6 +126,26 @@ int main(void) {
       memcpy(q, "QUJDQUJD", 8); q[pos] = (uint8_t)c; check_decode(q, 8);
     }
   free(buf); free(enc);
+}
+
+int main(void) {
+  printf("implementation: %s\n", vb64_impl());
+  suite();
+#if defined(__aarch64__)
+  if (strstr(vb64_impl(), "-dit")) {
+    /* DIT off at entry, then DIT already on at entry: both must restore it. */
+    check_dit = 1;
+    dit_off(); dit_want = dit_get(); suite();
+    dit_on(); dit_want = dit_get(); suite();
+    CHECK(dit_get() != 0, "DIT cleared");
+    dit_off();
+    check_dit = 0;
+    printf("DIT restored with DIT off and on at entry\n");
+  }
+  enc_fn = vb64_encode_neon; dec_fn = vb64_decode_neon;
+  suite();
+  printf("vb64_*_neon (no DIT) tested\n");
+#endif
   if (failures) { printf("FAILED (%d)\n", failures); return 1; }
   printf("all tests passed\n");
   return 0;

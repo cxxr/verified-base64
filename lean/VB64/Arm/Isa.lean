@@ -5,7 +5,8 @@ import VB64.Mem
   AArch64 subset model and printer (TRUSTED).
 
   Registers are 64-bit; `w`-register forms print where the architecture
-  zero-extends identically. Vector registers are 16 byte lanes.
+  zero-extends identically. Vector registers are 16 byte lanes. `dit` is
+  PSTATE.DIT (FEAT_DIT, data-independent timing).
 -/
 
 namespace VB64.Arm
@@ -17,6 +18,7 @@ structure State where
   x : Reg → BitVec 64
   v : Reg → V
   mem : Mem
+  dit : Bool
 
 inductive Instr where
   | movz (d : Reg) (imm : Nat)
@@ -64,6 +66,10 @@ inductive Instr where
   | insw (d n : Reg)
   /-- `fmov w{d}, s{n}`: lanes 0..3 into the low 32 bits, zero-extended. -/
   | umovw (d n : Reg)
+  /-- `mrs x{d}, DIT`: bit 24 holds PSTATE.DIT, all other bits read as zero. -/
+  | mrsDit (d : Reg)
+  /-- `msr DIT, #b` -/
+  | ditSet (b : Bool)
 
 inductive Cond where
   /-- unsigned `xr ≥ imm` -/
@@ -156,6 +162,8 @@ def step : Instr → State → State
   | .ushl d n m, s => s.setV d (lane ushlB (s.v n) (s.v m))
   | .insw d n, s => s.setV d (fun i => if i.val < 4 then (s.x n).extractLsb' (8 * i.val) 8 else 0)
   | .umovw d n, s => s.setX d ((s.v n 3 ++ s.v n 2 ++ s.v n 1 ++ s.v n 0).zeroExtend 64)
+  | .mrsDit d, s => s.setX d (if s.dit then BitVec.ofNat 64 (2 ^ 24) else 0)
+  | .ditSet b, s => { s with dit := b }
 
 def leak : Instr → State → List Obs
   | .ldrb _ n off, s | .strb _ n off, s | .strh _ n off, s | .strw _ n off, s =>
@@ -231,6 +239,8 @@ def printInstr (lbl : String) : Instr → List String × List String
   | .ushl d n m => ([s!"ushl {vb d}, {vb n}, {vb m}"], [])
   | .insw d n => ([s!"fmov s{d.val}, {wr n}"], [])
   | .umovw d n => ([s!"fmov {wr d}, s{n.val}"], [])
+  | .mrsDit d => ([s!"mrs {xr d}, S3_3_C4_C2_5"], [])
+  | .ditSet b => ([if b then ".inst 0xd503415f // msr DIT, #1" else ".inst 0xd503405f // msr DIT, #0"], [])
 
 /-- Branch to `target` when the condition is false. -/
 def branchUnless (c : Cond) (target : String) : List String :=
