@@ -14,3 +14,7 @@ import VB64.Arm.EncodeMain
 import VB64.Arm.DecodeProof
 import VB64.Arm.DecodeLast
 import VB64.Arm.DecodeMain
+import VB64.X86.Lemmas
+import VB64.X86.Vec
+import VB64.X86.EncodeProof
+import VB64.X86.EncodeMain
