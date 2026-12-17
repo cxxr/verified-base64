@@ -1,0 +1,105 @@
+import base64
+import binascii
+import os
+import random
+import threading
+import unittest
+
+import vb64
+
+
+def canonical(s):
+    try:
+        out = base64.b64decode(s, validate=True)
+    except binascii.Error:
+        return None
+    return out if base64.b64encode(out) == s else None
+
+
+class EncodeTest(unittest.TestCase):
+    def test_matches_stdlib(self):
+        for n in list(range(200)) + [1 << 10, (1 << 16) + 1, 1 << 20]:
+            data = os.urandom(n)
+            self.assertEqual(vb64.encode(data), base64.b64encode(data), n)
+
+    def test_buffer_types(self):
+        data = os.urandom(100)
+        want = base64.b64encode(data)
+        self.assertEqual(vb64.encode(bytearray(data)), want)
+        self.assertEqual(vb64.encode(memoryview(data)), want)
+        self.assertEqual(vb64.encode(memoryview(data)[10:50]), base64.b64encode(data[10:50]))
+
+    def test_rejects_str_and_noncontiguous(self):
+        with self.assertRaises(TypeError):
+            vb64.encode("abc")
+        with self.assertRaises(BufferError):
+            vb64.encode(memoryview(b"abcdef")[::2])
+
+
+class DecodeTest(unittest.TestCase):
+    def test_roundtrip(self):
+        for n in list(range(200)) + [1 << 10, (1 << 16) + 1, 1 << 20]:
+            data = os.urandom(n)
+            enc = base64.b64encode(data)
+            self.assertEqual(vb64.decode(enc), data, n)
+            self.assertEqual(vb64.decode(enc.decode()), data, n)
+            self.assertEqual(vb64.decode(bytearray(enc)), data, n)
+
+    def test_strict_rejections(self):
+        for bad in [b"A", b"AB", b"ABC", b"AB=", b"A===", b"====", b"AB=C", b"QR==",
+                    b"QUJ=", b"AAAA AAAA", b"AAAA\n", b"AA-_", b"=AAA",
+                    b"AAAA====", b"\x80AAA"]:
+            with self.assertRaises(vb64.Error, msg=bad):
+                vb64.decode(bad)
+
+    def test_error_type(self):
+        self.assertTrue(issubclass(vb64.Error, binascii.Error))
+        self.assertTrue(issubclass(vb64.Error, ValueError))
+        with self.assertRaises(ValueError):
+            vb64.decode("é===")
+
+    def test_agrees_with_canonical_stdlib(self):
+        rng = random.Random(1)
+        alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="
+        for _ in range(20000):
+            n = rng.choice([4, 8, 12, 16, 64, 68, 128])
+            s = bytes(rng.choice(alphabet) for _ in range(n))
+            if rng.random() < 0.5:
+                s = base64.b64encode(os.urandom(rng.randrange(100)))
+                if s and rng.random() < 0.5:
+                    i = rng.randrange(len(s))
+                    s = s[:i] + bytes([rng.randrange(256)]) + s[i + 1:]
+            want = canonical(s)
+            if want is None:
+                with self.assertRaises(vb64.Error, msg=s):
+                    vb64.decode(s)
+            else:
+                self.assertEqual(vb64.decode(s), want, s)
+
+    def test_empty(self):
+        self.assertEqual(vb64.decode(b""), b"")
+        self.assertEqual(vb64.encode(b""), b"")
+
+
+class ThreadTest(unittest.TestCase):
+    def test_parallel_large(self):
+        data = os.urandom(1 << 20)
+        enc = base64.b64encode(data)
+        errors = []
+
+        def work():
+            for _ in range(5):
+                if vb64.encode(data) != enc or vb64.decode(enc) != data:
+                    errors.append(1)
+
+        threads = [threading.Thread(target=work) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(errors, [])
+
+
+if __name__ == "__main__":
+    print("vb64 impl:", vb64.impl())
+    unittest.main()

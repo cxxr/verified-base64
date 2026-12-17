@@ -1,3 +1,7 @@
 .lake/
 build/
 *.o
+python/vb64/_vb64*.so
+python/build/
+*.egg-info/
+__pycache__/

@@ -95,7 +95,8 @@ You must trust the following. Everything else is checked by Lean.
 - The Lean 4 kernel and compiler. `bv_decide` proofs are checked by a compiled
   LRAT checker (they show up as `_native.bv_decide.ax_*` axioms), so the Lean
   compiler is trusted as it is for `native_decide`.
-- `src/dispatch.c` (CPU feature dispatch) is tested, not proven.
+- `src/dispatch.c` (CPU feature dispatch) and the Go and Python bindings are
+  tested, not proven.
 - For ARMv7: `lean/VB64/Arm32/Isa.lean` and `Arm32/Mem.lean` (32-bit memory),
   on the same terms as the other ISA models, and the AAPCS.
 
@@ -129,6 +130,7 @@ lean/VB64/Arm32/{Lemmas,MemLemmas}.lean  ARMv7 step and memory lemmas
 lean/VB64/Arm32/Encode*.lean, Decode*.lean  ARMv7 encode and decode correctness
 include/vb64.h, src/dispatch.c         C API and runtime dispatch
 go/                                    Go package (cgo wrapper, tests, benchmarks)
+python/                                Python package (CPython extension, tests)
 tests/, bench/                         differential tests and throughput benchmark
 ```
 
@@ -148,6 +150,7 @@ VB64_FORCE_SCALAR=1 qemu-i386 -L /usr/i686-linux-gnu build/i686/test
 make bench
 make shared        # build/<arch>/libvb64.{so,dylib}, for ctypes, Java FFM, etc.
 make go-test       # Go wrapper tests against encoding/base64; also ARCH=x86_64
+make py-test       # Python extension tests against base64/binascii; PYTHON=... to pick an interpreter
 ```
 
 The tests cover the RFC vectors, invalid inputs, 20,000 random round trips
@@ -167,6 +170,21 @@ Each cgo call costs tens of nanoseconds, so on an M5 Pro the stdlib is faster
 for tiny inputs (16 bytes: 0.45 vs 2.7 GB/s encode). vb64 is faster from about
 256 bytes up. At 1 MiB it runs 22.5 GB/s encode and 16.3 GB/s decode, against
 3.5 and 4.8 GB/s for the stdlib (`go test -bench .` in `go/`).
+
+## Python
+
+`python/` is a CPython extension (Python 3.9 and later) with `vb64.encode`,
+`vb64.decode`, `vb64.impl` and `vb64.Error`, a subclass of `binascii.Error`.
+`pip install ./python` compiles the extension together with `src/dispatch.c`
+and the assembly for the host. `make py-test` builds it in place without
+setuptools and runs the tests. `decode` accepts bytes-like objects and ASCII
+`str`, and rejects whitespace, which `base64.b64decode` skips by default.
+Inputs of 64 KiB or more are converted with the GIL released.
+
+Per-call overhead is about 45 ns, so on an M5 Pro `binascii` is slightly
+faster at 16 bytes (40 vs 47 ns encode). vb64 is faster from about 256 bytes up.
+From 64 KiB it runs about 24.5 GB/s encode and 17.2 GB/s decode, against 4.6
+and 6.0 GB/s for `binascii`.
 
 ## Performance
 

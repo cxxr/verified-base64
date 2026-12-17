@@ -32,7 +32,7 @@ endif
 
 LIB_OBJS := $(BUILD)/asm.o $(BUILD)/dispatch.o
 
-.PHONY: all shared test bench go-test proofs asm check-asm clean
+.PHONY: all shared test bench go-test py-test proofs asm check-asm clean
 all: $(BUILD)/libvb64.a
 shared: $(SHARED)
 
@@ -57,6 +57,17 @@ bench: $(BUILD)/bench
 	$(RUN) $(BUILD)/bench
 go-test: $(BUILD)/libvb64.a
 	cd go && CGO_ENABLED=1 GOARCH=$(if $(filter x86_64,$(ARCH)),amd64,arm64) CC="$(CC) $(TARGET)" go test ./...
+
+# Builds the CPython extension in place (no setuptools needed) and runs its tests.
+PYTHON ?= python3
+PY_EXT := python/vb64/_vb64$(shell $(PYTHON) -c 'import sysconfig; print(sysconfig.get_config_var("EXT_SUFFIX"))')
+PY_LINK := $(if $(filter Darwin,$(shell uname)),-bundle -undefined dynamic_lookup,-shared)
+$(PY_EXT): python/vb64/_vb64.c include/vb64.h $(LIB_OBJS)
+	$(CC) $(TARGET) $(CFLAGS) -fPIC $(PY_LINK) -Iinclude \
+	  -I$(shell $(PYTHON) -c 'import sysconfig; print(sysconfig.get_config_var("INCLUDEPY"))') \
+	  -o $@ python/vb64/_vb64.c $(LIB_OBJS)
+py-test: $(PY_EXT)
+	cd python && $(RUN) $(PYTHON) -m unittest discover -s tests -v
 
 proofs:
 	cd lean && lake build
