@@ -1,7 +1,7 @@
 # verified-b64
 
 Base64 (RFC 4648, standard alphabet, padded, strict decoding) in hand-written
-AArch64 NEON and x86-64 SSSE3/scalar assembly, with machine-checked proofs in
+AArch64 NEON, ARMv7-A NEON and x86-64 SSSE3/scalar assembly, with machine-checked proofs in
 Lean 4. Modeled on [Verified Garbage](https://verified-garbage.dev/): the
 assembly is written as Lean data over small ISA models, the proofs are about
 that data, and a printer emits the `.S` files. CI-style `make check-asm` fails
@@ -9,13 +9,13 @@ if the checked-in assembly differs from what Lean prints.
 
 ## What is proven
 
-| Property | AArch64 (`vb64_*_neon`) | x86-64 (`vb64_*_ssse3`, `vb64_*_x64`) |
-|---|---|---|
-| Spec: `decode (encode x) = some x`, `decode y = some x → encode x = y`, decode injective | `SpecProofs.lean` | (same spec) |
-| Functional correctness of encode | `encode_correct` | `encodeSsse3_correct`, `encodeScalar_correct` |
-| Functional correctness of decode | `decode_correct` | `decodeSsse3_correct`, `decodeScalar_correct` |
-| Constant time (no secret-dependent branches or addresses) | `encode_ct`, `decode_ct` | `encodeSsse3_ct`, `decodeSsse3_ct`, `encodeScalar_ct`, `decodeScalar_ct` |
-| Callee-saved registers preserved (AAPCS64 x18–x30 and all of v8–v15; SysV rbx, rbp, rsp, r12–r15) | `encode_abi`, `decode_abi` | `*_abi` |
+| Property | AArch64 (`vb64_*_neon`) | x86-64 (`vb64_*_ssse3`, `vb64_*_x64`) | ARMv7-A (`vb64_*_armv7_neon`) |
+|---|---|---|---|
+| Spec: `decode (encode x) = some x`, `decode y = some x → encode x = y`, decode injective | `SpecProofs.lean` | (same spec) | (same spec) |
+| Functional correctness of encode | `encode_correct` | `encodeSsse3_correct`, `encodeScalar_correct` | `encodeArmv7_correct` |
+| Functional correctness of decode | `decode_correct` | `decodeSsse3_correct`, `decodeScalar_correct` | `decodeArmv7_correct` |
+| Constant time (no secret-dependent branches or addresses) | `encode_ct`, `decode_ct` | `encodeSsse3_ct`, `decodeSsse3_ct`, `encodeScalar_ct`, `decodeScalar_ct` | `encodeArmv7_ct`, `decodeArmv7_ct` |
+| Callee-saved registers preserved (AAPCS64 x18–x30 and all of v8–v15; SysV rbx, rbp, rsp, r12–r15) | `encode_abi`, `decode_abi` | `*_abi` | `encodeArmv7_abi`, `decodeArmv7_abi` (AAPCS r4–r11, sp, lr, d8–d15) |
 
 **`encode_correct`** (`lean/VB64/Arm/EncodeMain.lean`): if the source and
 destination do not wrap the address space and do not overlap, the encoder
@@ -33,10 +33,20 @@ The x86-64 theorems (`lean/VB64/X86/EncodeMain.lean`, `DecodeMain.lean`) state
 the same properties for the SysV registers (`rdi` = dst, `rsi` = src, `rdx` = n,
 result in `rax`), for both the SSSE3 and the scalar functions.
 
+The ARMv7-A theorems (`lean/VB64/Arm32/EncodeMain.lean`, `DecodeMain.lean`,
+`Safety.lean`) state the same properties for `vb64_encode_armv7_neon` and
+`vb64_decode_armv7_neon` (A32, AAPCS hard-float, `r0` = dst, `r1` = src,
+`r2` = n, result in `r0`) over a 32-bit address space: `encodeArmv7_correct`,
+`decodeArmv7_correct`, `encodeArmv7_ct`, `decodeArmv7_ct`, and
+`encodeArmv7_abi`, `decodeArmv7_abi` (r4–r11, sp, lr and d8–d15 preserved;
+return is `bx lr`). The functions write only r0–r3, r12, d0–d7 and d16–d31 and
+use no stack. NEON is assumed: `src/dispatch.c` does not check for it on
+32-bit Arm.
+
 **Constant time** is noninterference over a trace of observations (branch
 outcomes and memory addresses): two runs that agree on the public registers
 (`dst`, `src`, `n`) produce identical traces, whatever the input bytes. Table
-lookups are in-register (`tbl`/`tbx`, `pshufb`), never secret-indexed loads.
+lookups are in-register (`tbl`/`tbx`, `vtbl`/`vtbx`, `pshufb`), never secret-indexed loads.
 The decoder's return value is computed branch-free in an epilogue after the
 last observation.
 
@@ -56,6 +66,8 @@ You must trust the following. Everything else is checked by Lean.
   LRAT checker (they show up as `_native.bv_decide.ax_*` axioms), so the Lean
   compiler is trusted as it is for `native_decide`.
 - `src/dispatch.c` (CPU feature dispatch) is tested, not proven.
+- For ARMv7: `lean/VB64/Arm32/Isa.lean` and `Arm32/Mem.lean` (32-bit memory),
+  on the same terms as the other ISA models, and the AAPCS.
 
 Assumptions outside the model: the platform ABI (AAPCS64 / System V AMD64),
 data-independent timing of the instructions used (on Arm, enable DIT for a hard
@@ -77,6 +89,10 @@ lean/VB64/X86/{Lemmas,Vec}.lean        x86-64 step lemmas and SSE lane functions
 lean/VB64/X86/Encode*.lean             x86-64 encode correctness
 lean/VB64/X86/Decode*.lean             x86-64 decode correctness
 lean/Emit.lean                         prints asm/aarch64.S and asm/x86_64.S
+lean/VB64/Arm32/{Mem,Isa,Code}.lean    ARMv7-A model (32-bit memory) and the two NEON functions; printed to asm/armv7.S
+lean/VB64/Arm32/Safety.lean            ARMv7 constant time and ABI
+lean/VB64/Arm32/{Lemmas,MemLemmas}.lean  ARMv7 step and memory lemmas
+lean/VB64/Arm32/Encode*.lean, Decode*.lean  ARMv7 encode and decode correctness
 include/vb64.h, src/dispatch.c         C API and runtime dispatch
 tests/, bench/                         differential tests and throughput benchmark
 ```
@@ -91,6 +107,7 @@ make check-asm     # rebuild the asm from Lean and diff against asm/
 make test          # native architecture
 make test ARCH=x86_64          # on Apple silicon, runs under Rosetta
 VB64_FORCE_SCALAR=1 build/x86_64/test
+make test ARCH=armv7           # arm-linux-gnueabihf-gcc; runs under qemu-arm unless the host is ARMv7
 make bench
 ```
 

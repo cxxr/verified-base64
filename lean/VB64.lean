@@ -30,3 +30,6 @@ import VB64.Arm32.Safety
 import VB64.Arm32.Lemmas
 import VB64.Arm32.EncodeProof
 import VB64.Arm32.EncodeMain
+import VB64.Arm32.DecodeProof
+import VB64.Arm32.DecodeLast
+import VB64.Arm32.DecodeMain
