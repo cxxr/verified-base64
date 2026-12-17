@@ -11,6 +11,12 @@ else ifeq ($(ARCH),armv7)
   TARGET := -march=armv7-a -mfpu=neon -mfloat-abi=hard
   ASM := asm/armv7.S
   RUN ?= $(if $(filter armv7%,$(shell uname -m)),,qemu-arm -L /usr/arm-linux-gnueabihf)
+else ifeq ($(ARCH),i686)
+  # Cross build for 32-bit x86 Linux; run the tests with qemu-i386 (or natively).
+  CC := i686-linux-gnu-gcc
+  TARGET :=
+  ASM := asm/i686.S
+  RUN ?= $(if $(filter i686 i386,$(shell uname -m)),,qemu-i386 -L /usr/i686-linux-gnu)
 else
   TARGET := $(if $(filter Darwin,$(shell uname)),-arch arm64,)
   ASM := asm/aarch64.S

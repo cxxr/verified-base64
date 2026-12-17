@@ -1,6 +1,7 @@
 import VB64.Arm.Code
 import VB64.X86.Code
 import VB64.Arm32.Code
+import VB64.X86_32.Code
 
 open VB64
 
@@ -29,3 +30,9 @@ def main (args : List String) : IO Unit := do
     header "arm" ++ ".syntax unified\n.arm\n.fpu neon\n" ++
     Arm32.printFunction "vb64_encode_armv7_neon" Arm32.encode ++ "\n" ++
     Arm32.printFunction "vb64_decode_armv7_neon" Arm32.decode ++ "\n" ++ footer
+  IO.FS.writeFile s!"{dir}/i686.S" <|
+    header "i386" ++ ".intel_syntax noprefix\n" ++
+    X86_32.printFunction "vb64_encode_i686_ssse3" X86_32.encodeSsse3 ++ "\n" ++
+    X86_32.printFunction "vb64_decode_i686_ssse3" X86_32.decodeSsse3 ++ "\n" ++
+    X86_32.printFunction "vb64_encode_i686" X86_32.encodeScalar ++ "\n" ++
+    X86_32.printFunction "vb64_decode_i686" X86_32.decodeScalar ++ "\n" ++ footer

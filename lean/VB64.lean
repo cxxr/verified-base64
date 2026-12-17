@@ -33,3 +33,17 @@ import VB64.Arm32.EncodeMain
 import VB64.Arm32.DecodeProof
 import VB64.Arm32.DecodeLast
 import VB64.Arm32.DecodeMain
+import VB64.X86_32.Mem
+import VB64.X86_32.Isa
+import VB64.X86_32.Code
+import VB64.X86_32.Lemmas
+import VB64.X86_32.Safety
+import VB64.X86_32.Frame
+import VB64.X86_32.EncodeProof
+import VB64.X86_32.Wrap
+import VB64.X86_32.EncodeMain
+import VB64.X86_32.DecodeProof
+import VB64.X86_32.DecodeSse
+import VB64.X86_32.DecodeLast
+import VB64.X86_32.DecodeMain
+import VB64.X86_32.Abi

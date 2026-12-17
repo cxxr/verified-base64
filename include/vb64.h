@@ -7,6 +7,14 @@
 extern "C" {
 #endif
 
+/* dst and src must not overlap; restrict lets compilers flag calls that
+   pass the same buffer twice (GCC -Wrestrict, part of -Wall). */
+#ifdef __cplusplus
+#define VB64_RESTRICT __restrict
+#else
+#define VB64_RESTRICT restrict
+#endif
+
 /* Encoded length of n input bytes. */
 #define VB64_ENCODED_LEN(n) ((((n) + 2) / 3) * 4)
 /* Destination capacity vb64_decode requires for n input chars. */
@@ -15,7 +23,8 @@ extern "C" {
 /* RFC 4648 base64 with padding. Writes VB64_ENCODED_LEN(n) bytes to dst and
    returns that length. dst must not overlap src. Constant time in the
    contents of src. */
-size_t vb64_encode(uint8_t *dst, const uint8_t *src, size_t n);
+size_t vb64_encode(uint8_t *VB64_RESTRICT dst, const uint8_t *VB64_RESTRICT src,
+                   size_t n);
 
 /* Strict RFC 4648 decoding: rejects non-alphabet characters, bad padding and
    non-zero trailing bits, so each byte string has exactly one accepted
@@ -23,7 +32,8 @@ size_t vb64_encode(uint8_t *dst, const uint8_t *src, size_t n);
    to VB64_DECODE_CAPACITY(n) bytes to dst (contents beyond the returned
    length, or on error, are unspecified). dst must not overlap src. Constant
    time in the contents of src. */
-ptrdiff_t vb64_decode(uint8_t *dst, const uint8_t *src, size_t n);
+ptrdiff_t vb64_decode(uint8_t *VB64_RESTRICT dst,
+                      const uint8_t *VB64_RESTRICT src, size_t n);
 
 /* Name of the implementation vb64_encode/vb64_decode dispatch to. */
 const char *vb64_impl(void);
