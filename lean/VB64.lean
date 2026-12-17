@@ -11,3 +11,4 @@ import VB64.SpecBlocks
 import VB64.MemLemmas
 import VB64.Arm.EncodeProof
 import VB64.Arm.EncodeMain
+import VB64.Arm.DecodeProof
