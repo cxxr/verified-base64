@@ -36,6 +36,15 @@ ptrdiff_t vb64_decode(uint8_t *dst, const uint8_t *src, size_t n) {
   return pick() ? vb64_decode_ssse3(dst, src, n) : vb64_decode_x64(dst, src, n);
 }
 const char *vb64_impl(void) { return pick() ? "x86_64-ssse3" : "x86_64-scalar"; }
+#elif defined(__arm__)
+/* ARMv7-A: NEON is assumed present (build with -mfpu=neon). */
+size_t vb64_encode_armv7_neon(uint8_t *, const uint8_t *, size_t);
+ptrdiff_t vb64_decode_armv7_neon(uint8_t *, const uint8_t *, size_t);
+
+size_t vb64_encode(uint8_t *dst, const uint8_t *src, size_t n) { return vb64_encode_armv7_neon(dst, src, n); }
+ptrdiff_t vb64_decode(uint8_t *dst, const uint8_t *src, size_t n) { return vb64_decode_armv7_neon(dst, src, n); }
+const char *vb64_impl(void) { return "armv7-neon"; }
+
 #else
 #error "unsupported architecture"
 #endif
