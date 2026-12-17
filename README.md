@@ -209,12 +209,18 @@ C reference (`tests/ref.h`):
 | 4 KiB | 24.3 | 4.3 | 15.7 | 0.37 |
 | 1 MiB | 24.5 | 4.4 | 17.1 | 0.38 |
 
-The x86-64 SSSE3 path reaches about 9.7 GB/s encode and 7.7 GB/s decode at
-1 MiB, measured under Rosetta 2. The AVX2 path has not been measured on real
-x86 hardware. Under Rosetta it is slower than SSSE3 (about 2.9 GB/s encode,
-3.2 GB/s decode), because Rosetta emulates 256-bit operations rather than
-mapping them to NEON. Benchmark it on a real x86-64 machine before relying on
-it being faster.
+On x86-64 (Intel Xeon Platinum 8375C, Ice Lake, 2.9 GHz; GB/s of input):
+
+| bytes | encode AVX2 | encode SSSE3 | decode AVX2 | decode SSSE3 |
+|---:|---:|---:|---:|---:|
+| 256 | 3.7 | 3.0 | 4.7 | 4.2 |
+| 4 KiB | 12.6 | 7.7 | 12.1 | 8.8 |
+| 64 KiB | 14.8 | 8.6 | 13.4 | 9.4 |
+| 1 MiB | 12.8 | 8.6 | 13.2 | 9.4 |
+
+Dispatch picks AVX2 where the CPU and OS support it. Under Rosetta 2 the
+AVX2 path is slower than SSSE3, so Rosetta numbers say nothing about native
+chips.
 
 On AArch64, input that does not fill a 48-byte NEON block goes 12 bytes at a
 time through a table-shuffle path (`encVec12`), and the last group or two reuse
@@ -223,5 +229,4 @@ size. Short inputs on the other architectures still go through a scalar loop.
 
 ## Future work
 
-- Benchmark the AVX2 path on real x86-64 hardware.
 - The same small-input path for decode, and for encode on x86-64, ARMv7 and i686.
