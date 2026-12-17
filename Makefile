@@ -5,6 +5,12 @@ BUILD := build/$(ARCH)
 ifeq ($(ARCH),x86_64)
   TARGET := $(if $(filter Darwin,$(shell uname)),-arch x86_64,)
   ASM := asm/x86_64.S
+else ifeq ($(ARCH),i686)
+  # Cross build for 32-bit x86 Linux; run the tests with qemu-i386 (or natively).
+  CC := i686-linux-gnu-gcc
+  TARGET :=
+  ASM := asm/i686.S
+  RUN ?= $(if $(filter i686 i386,$(shell uname -m)),,qemu-i386 -L /usr/i686-linux-gnu)
 else
   TARGET := $(if $(filter Darwin,$(shell uname)),-arch arm64,)
   ASM := asm/aarch64.S
@@ -29,9 +35,9 @@ $(BUILD):
 	mkdir -p $@
 
 test: $(BUILD)/test
-	$(BUILD)/test
+	$(RUN) $(BUILD)/test
 bench: $(BUILD)/bench
-	$(BUILD)/bench
+	$(RUN) $(BUILD)/bench
 
 proofs:
 	cd lean && lake build
