@@ -13,3 +13,4 @@ import VB64.Arm.EncodeProof
 import VB64.Arm.EncodeMain
 import VB64.Arm.DecodeProof
 import VB64.Arm.DecodeLast
+import VB64.Arm.DecodeMain
