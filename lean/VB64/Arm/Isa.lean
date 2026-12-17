@@ -54,6 +54,16 @@ inductive Instr where
   | tbx4 (d t m : Reg)
   | umaxv (d n : Reg)
   | umov (d n : Reg)
+  /-- `ldr q{t}, [x{n}]`: 16 bytes into a vector register. -/
+  | ldrq (t n : Reg)
+  /-- `str q{t}, [x{n}]` -/
+  | strq (t n : Reg)
+  /-- Per-lane shift by a signed byte: left if non-negative, else right. -/
+  | ushl (d n m : Reg)
+  /-- `fmov s{d}, w{n}`: low 32 bits into lanes 0..3, other lanes zeroed. -/
+  | insw (d n : Reg)
+  /-- `fmov w{d}, s{n}`: lanes 0..3 into the low 32 bits, zero-extended. -/
+  | umovw (d n : Reg)
 
 inductive Cond where
   /-- unsigned `xr ≥ imm` -/
@@ -71,6 +81,8 @@ def State.setV (s : State) (d : Reg) (val : V) : State :=
 def rAdd (t : Reg) (j : Nat) : Reg := t + Fin.ofNat 32 j
 
 def lane (f : Byte → Byte → Byte) (a b : V) : V := fun i => f (a i) (b i)
+
+def ushlB (x sh : Byte) : Byte := if sh.msb then x >>> (-sh).toNat else x <<< sh.toNat
 
 def tblLookup (t0 t1 t2 t3 : V) (idx : Byte) (dflt : Byte) : Byte :=
   if h : idx.toNat < 64 then
@@ -139,11 +151,16 @@ def step : Instr → State → State
       let mx := (List.finRange 16).foldl (fun acc i => if acc < s.v n i then s.v n i else acc) 0
       s.setV d (fun i => if i.val = 0 then mx else 0)
   | .umov d n, s => s.setX d ((s.v n 0).zeroExtend 64)
+  | .ldrq t n, s => s.setV t (fun i => s.mem (s.x n + BitVec.ofNat 64 i.val))
+  | .strq t n, s => { s with mem := s.mem.write (s.x n) (List.ofFn (s.v t)) }
+  | .ushl d n m, s => s.setV d (lane ushlB (s.v n) (s.v m))
+  | .insw d n, s => s.setV d (fun i => if i.val < 4 then (s.x n).extractLsb' (8 * i.val) 8 else 0)
+  | .umovw d n, s => s.setX d ((s.v n 3 ++ s.v n 2 ++ s.v n 1 ++ s.v n 0).zeroExtend 64)
 
 def leak : Instr → State → List Obs
   | .ldrb _ n off, s | .strb _ n off, s | .strh _ n off, s | .strw _ n off, s =>
       [.addr (s.x n + BitVec.ofNat 64 off)]
-  | .ld3 _ n, s | .ld4 _ n, s | .st3 _ n, s | .st4 _ n, s => [.addr (s.x n)]
+  | .ld3 _ n, s | .ld4 _ n, s | .st3 _ n, s | .st4 _ n, s | .ldrq _ n, s | .strq _ n, s => [.addr (s.x n)]
   | _, _ => []
 
 def test : Cond → State → Bool
@@ -209,6 +226,11 @@ def printInstr (lbl : String) : Instr → List String × List String
   | .tbx4 d t m => ([s!"tbx {vb d}, {vlist t 4}, {vb m}"], [])
   | .umaxv d n => ([s!"umaxv b{d.val}, {vb n}"], [])
   | .umov d n => ([s!"umov {wr d}, v{n.val}.b[0]"], [])
+  | .ldrq t n => ([s!"ldr q{t.val}, [{xr n}]"], [])
+  | .strq t n => ([s!"str q{t.val}, [{xr n}]"], [])
+  | .ushl d n m => ([s!"ushl {vb d}, {vb n}, {vb m}"], [])
+  | .insw d n => ([s!"fmov s{d.val}, {wr n}"], [])
+  | .umovw d n => ([s!"fmov {wr d}, s{n.val}"], [])
 
 /-- Branch to `target` when the condition is false. -/
 def branchUnless (c : Cond) (target : String) : List String :=

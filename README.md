@@ -167,7 +167,7 @@ unlike `encoding/base64` it rejects `\r` and `\n`, and it agrees with
 proven. It checks buffer sizes and overlap before calling into C.
 
 Each cgo call costs tens of nanoseconds, so on an M5 Pro the stdlib is faster
-for tiny inputs (16 bytes: 0.45 vs 2.7 GB/s encode). vb64 is faster from about
+for tiny inputs (16 bytes: 0.69 vs 2.6 GB/s encode). vb64 is faster from about
 256 bytes up. At 1 MiB it runs 22.5 GB/s encode and 16.3 GB/s decode, against
 3.5 and 4.8 GB/s for the stdlib (`go test -bench .` in `go/`).
 
@@ -181,8 +181,8 @@ setuptools and runs the tests. `decode` accepts bytes-like objects and ASCII
 `str`, and rejects whitespace, which `base64.b64decode` skips by default.
 Inputs of 64 KiB or more are converted with the GIL released.
 
-Per-call overhead is about 45 ns, so on an M5 Pro `binascii` is slightly
-faster at 16 bytes (40 vs 47 ns encode). vb64 is faster from about 256 bytes up.
+On an M5 Pro, vb64 encodes 16 bytes in 27 ns against 48 ns for
+`binascii.b2a_base64`, and it is faster at every size measured.
 From 64 KiB it runs about 24.5 GB/s encode and 17.2 GB/s decode, against 4.6
 and 6.0 GB/s for `binascii`.
 
@@ -193,16 +193,21 @@ C reference (`tests/ref.h`):
 
 | bytes | encode NEON | encode ref | decode NEON | decode ref |
 |---:|---:|---:|---:|---:|
-| 256 | 10.9 | 4.1 | 6.8 | 0.43 |
-| 4 KiB | 23.9 | 4.5 | 16.0 | 0.40 |
-| 1 MiB | 24.6 | 4.4 | 17.3 | 0.38 |
+| 16 | 5.8 | 4.3 | 0.66 | 0.51 |
+| 64 | 14.4 | 4.4 | 2.3 | 0.45 |
+| 256 | 20.6 | 4.2 | 6.6 | 0.41 |
+| 4 KiB | 24.3 | 4.3 | 15.7 | 0.37 |
+| 1 MiB | 24.5 | 4.4 | 17.1 | 0.38 |
 
 The x86-64 SSSE3 path reaches about 9.7 GB/s encode and 7.7 GB/s decode at
-1 MiB, measured under Rosetta 2. Encoding inputs under ~100 bytes is slower
-than the reference, because they mostly go through the scalar loop. Decoding is
-faster than the reference at every size measured.
+1 MiB, measured under Rosetta 2.
+
+On AArch64, input that does not fill a 48-byte NEON block goes 12 bytes at a
+time through a table-shuffle path (`encVec12`), and the last group or two reuse
+the same vector code on a single lane, so encoding beats the reference at every
+size. Short inputs on the other architectures still go through a scalar loop.
 
 ## Future work
 
 - An AVX2 path, which Rosetta could not run on the development machine.
-- A faster small-input path.
+- The same small-input path for decode, and for encode on x86-64, ARMv7 and i686.

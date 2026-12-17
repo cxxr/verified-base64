@@ -48,21 +48,19 @@ def encNeonPre : List Instr := encNeonBody.take 15
 
 theorem encNeonBody_split : encNeonBody = encNeonPre ++ [st4 24 0, subi 2 2 48] := rfl
 
+def shufT (j : Nat) : V := tableReg encShuf j
+
 /-- Registers holding constants across the encode loops. -/
 structure EncRegs (s : State) : Prop where
   t0 : s.v 16 = alphaT 0
   t1 : s.v 17 = alphaT 1
   t2 : s.v 18 = alphaT 2
   t3 : s.v 19 = alphaT 3
+  s0 : s.v 20 = shufT 0
+  s1 : s.v 21 = shufT 1
+  s2 : s.v 22 = shufT 2
+  s3 : s.v 23 = shufT 3
   m63 : s.v 31 = fun _ => 63
-  k9 : s.x 9 = 25
-  k10 : s.x 10 = 51
-  k11 : s.x 11 = 61
-  k12 : s.x 12 = 62
-  k13 : s.x 13 = 6
-  k14 : s.x 14 = 75
-  k15 : s.x 15 = 15
-  k16 : s.x 16 = 3
 
 abbrev inB (s : State) (k : Nat) (i : Fin 16) : Byte := s.mem (s.x 1 + BitVec.ofNat 64 (3 * i.val + k))
 
@@ -122,91 +120,23 @@ theorem encNeon_mem (s : State) (hR : EncRegs s) :
 
 
 
-/-! ## Scalar blocks -/
-
-def encA (v : BitVec 6) : Byte :=
-  let w : BitVec 64 := v.setWidth 64
-  let c := w + 65
-  let c := c + (((25 - w).sshiftRight 63) &&& 6)
-  let c := c - (((51 - w).sshiftRight 63) &&& 75)
-  let c := c - (((61 - w).sshiftRight 63) &&& 15)
-  let c := c + (((62 - w).sshiftRight 63) &&& 3)
-  c.setWidth 8
-
-theorem enc6_eq_encA : ∀ v, enc6 v = encA v := by decide
-
-theorem padChar_eq : padChar = 61 := by decide
-
-macro "blk_simp" : tactic => `(tactic|
-  simp [Isa.runBlock, isa, step, ldN, stN, State.setX, State.setV, State.setVs, rAdd,
-    List.ofFn_succ, lane, encScalarBody, encSextet, encMap, encTail1, encTail2, padPair])
-
-def scalarPre : List Instr := encScalarBody.take (encScalarBody.length - 4)
-theorem encScalarBody_split : encScalarBody = scalarPre ++ [strw 8 0 0, addi 0 0 4, addi 1 1 3, subi 2 2 3] := rfl
-def tail1Pre : List Instr := encTail1.take (encTail1.length - 2)
-theorem encTail1_split : encTail1 = tail1Pre ++ [strw 8 0 0, addi 0 0 4] := rfl
-def tail2Pre : List Instr := encTail2.take (encTail2.length - 2)
-theorem encTail2_split : encTail2 = tail2Pre ++ [strw 8 0 0, addi 0 0 4] := rfl
-
-set_option maxHeartbeats 4000000 in
-set_option maxRecDepth 100000 in
-theorem scalarPre_x8 (s : State) (hR : EncRegs s) :
-    leBytes ((isa.runBlock scalarPre s).x 8) 4 =
-      encodeGroup (s.mem (s.x 1)) (s.mem (s.x 1 + 1)) (s.mem (s.x 1 + 2)) := by
-  simp [scalarPre, encScalarBody, encSextet, encMap, Isa.runBlock, isa, step, State.setX, hR.k9, hR.k10,
-    hR.k11, hR.k12, hR.k13, hR.k14, hR.k15, hR.k16]
-  simp only [leBytes, encodeGroup, sextets, group, enc6_eq_encA, encA, List.ofFn_succ, List.ofFn_zero]
-  generalize s.mem (s.x 1) = a
-  generalize s.mem (s.x 1 + 1) = b
-  generalize s.mem (s.x 1 + 2) = c
-  simp only [List.cons.injEq, and_true]
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> bv_decide
-
-set_option maxHeartbeats 4000000 in
-set_option maxRecDepth 100000 in
-theorem tail1Pre_x8 (s : State) (hR : EncRegs s) :
-    leBytes ((isa.runBlock tail1Pre s).x 8) 4 = VB64.encode [s.mem (s.x 1)] := by
-  simp [tail1Pre, encTail1, encSextet, encMap, padPair, Isa.runBlock, isa, step, State.setX, hR.k9, hR.k10,
-    hR.k11, hR.k12, hR.k13, hR.k14, hR.k15, hR.k16]
-  simp only [leBytes, VB64.encode, encodeGroup, sextets, group, enc6_eq_encA, encA, List.ofFn_succ,
-    List.ofFn_zero, padChar_eq, List.take, List.cons_append, List.nil_append]
-  generalize s.mem (s.x 1) = a
-  simp only [List.cons.injEq, and_true]
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> bv_decide
-
-set_option maxHeartbeats 4000000 in
-set_option maxRecDepth 100000 in
-theorem tail2Pre_x8 (s : State) (hR : EncRegs s) :
-    leBytes ((isa.runBlock tail2Pre s).x 8) 4 = VB64.encode [s.mem (s.x 1), s.mem (s.x 1 + 1)] := by
-  simp [tail2Pre, encTail2, encSextet, encMap, Isa.runBlock, isa, step, State.setX, hR.k9, hR.k10,
-    hR.k11, hR.k12, hR.k13, hR.k14, hR.k15, hR.k16]
-  simp only [leBytes, VB64.encode, encodeGroup, sextets, group, enc6_eq_encA, encA, List.ofFn_succ,
-    List.ofFn_zero, padChar_eq, List.take, List.cons_append, List.nil_append]
-  generalize s.mem (s.x 1) = a
-  generalize s.mem (s.x 1 + 1) = b
-  simp only [List.cons.injEq, and_true]
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> bv_decide
-
 /-! ## Frame facts for blocks, by a decidable check -/
 
 def keepsEnc (i : Instr) : Bool :=
-  (match writesX i with | some d => !(9 ≤ d.val && d.val ≤ 16) && d.val != 3 | none => true) &&
+  (match writesX i with | some d => d.val != 3 | none => true) &&
   (match writesV i with
-   | some (t, k) => (List.range k).all fun j => let r := (rAdd t j).val; !(16 ≤ r && r ≤ 19) && r != 31
+   | some (t, k) => (List.range k).all fun j => let r := (rAdd t j).val; !(16 ≤ r && r ≤ 23) && r != 31
    | none => true)
 
-def encFrame (s : State) : (Fin 4 → V) × V × (Fin 8 → BitVec 64) × BitVec 64 :=
-  (fun j => s.v (16 + Fin.ofNat 32 j.val), s.v 31, fun k => s.x (9 + Fin.ofNat 32 k.val), s.x 3)
+def encFrame (s : State) : (Fin 8 → V) × V × BitVec 64 :=
+  (fun j => s.v (16 + Fin.ofNat 32 j.val), s.v 31, s.x 3)
 
 theorem keepsEnc_sound : ∀ i, keepsEnc i = true → ∀ s, encFrame (step i s) = encFrame s := by
   intro i hi s
   simp only [keepsEnc, Bool.and_eq_true] at hi
-  have hx : ∀ r : Reg, (9 ≤ r.val ∧ r.val ≤ 16) ∨ r = 3 → (step i s).x r = s.x r := by
-    intro r hr; apply step_x_frame; intro hw; rw [hw] at hi; simp at hi
-    rcases hr with hr | rfl
-    · have := hi.1; omega
-    · exact hi.1.2 rfl
-  have hv : ∀ r : Reg, (16 ≤ r.val ∧ r.val ≤ 19) ∨ r = 31 → (step i s).v r = s.v r := by
+  have hx : (step i s).x 3 = s.x 3 := by
+    apply step_x_frame; intro hw; rw [hw] at hi; simp only [bne_iff_ne, ne_eq] at hi; exact hi.1 rfl
+  have hv : ∀ r : Reg, (16 ≤ r.val ∧ r.val ≤ 23) ∨ r = 31 → (step i s).v r = s.v r := by
     intro r hr; apply step_v_frame; intro t k hw j hj heq
     rw [hw] at hi; simp only [List.all_eq_true, List.mem_range] at hi
     have := hi.2 j hj; rw [heq] at this
@@ -214,31 +144,24 @@ theorem keepsEnc_sound : ∀ i, keepsEnc i = true → ∀ s, encFrame (step i s)
     · simp at this; omega
     · revert this; decide
   simp only [encFrame, Prod.mk.injEq]
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, hx⟩
   · funext j; apply hv; left; simp [Fin.val_add]; omega
   · exact hv 31 (Or.inr rfl)
-  · funext k; apply hx; left; simp [Fin.val_add]; omega
-  · exact hx 3 (Or.inr rfl)
 
 theorem encRegs_of_frame {s s' : State} (h : encFrame s' = encFrame s) (hR : EncRegs s) : EncRegs s' := by
   simp only [encFrame, Prod.mk.injEq] at h
-  obtain ⟨hv, h31, hx, -⟩ := h
+  obtain ⟨hv, h31, -⟩ := h
   have v := fun j => congrFun hv j
-  have x := fun k => congrFun hx k
   exact {
     t0 := by have : s'.v 16 = s.v 16 := v 0; rw [this, hR.t0]
     t1 := by have : s'.v 17 = s.v 17 := v 1; rw [this, hR.t1]
     t2 := by have : s'.v 18 = s.v 18 := v 2; rw [this, hR.t2]
     t3 := by have : s'.v 19 = s.v 19 := v 3; rw [this, hR.t3]
-    m63 := by rw [h31, hR.m63]
-    k9 := by have : s'.x 9 = s.x 9 := x 0; rw [this, hR.k9]
-    k10 := by have : s'.x 10 = s.x 10 := x 1; rw [this, hR.k10]
-    k11 := by have : s'.x 11 = s.x 11 := x 2; rw [this, hR.k11]
-    k12 := by have : s'.x 12 = s.x 12 := x 3; rw [this, hR.k12]
-    k13 := by have : s'.x 13 = s.x 13 := x 4; rw [this, hR.k13]
-    k14 := by have : s'.x 14 = s.x 14 := x 5; rw [this, hR.k14]
-    k15 := by have : s'.x 15 = s.x 15 := x 6; rw [this, hR.k15]
-    k16 := by have : s'.x 16 = s.x 16 := x 7; rw [this, hR.k16] }
+    s0 := by have : s'.v 20 = s.v 20 := v 4; rw [this, hR.s0]
+    s1 := by have : s'.v 21 = s.v 21 := v 5; rw [this, hR.s1]
+    s2 := by have : s'.v 22 = s.v 22 := v 6; rw [this, hR.s2]
+    s3 := by have : s'.v 23 = s.v 23 := v 7; rw [this, hR.s3]
+    m63 := by rw [h31, hR.m63] }
 
 theorem frame_block {is : List Instr} (h : is.all keepsEnc = true) (s : State) :
     encFrame (isa.runBlock is s) = encFrame s :=
@@ -268,7 +191,7 @@ theorem Mem.read3 (m : Mem) (a : BitVec 64) : m.read a 3 = [m a, m (a + 1), m (a
   simp [Mem.read, List.ofFn_succ]
 
 def noStore : Instr → Bool
-  | .strb .. | .strh .. | .strw .. | .st3 .. | .st4 .. => false
+  | .strb .. | .strh .. | .strw .. | .st3 .. | .st4 .. | .strq .. => false
   | _ => true
 
 @[simp] theorem setVs_mem (s : State) (t : Reg) (vs : List V) : (s.setVs t vs).mem = s.mem := by
@@ -290,56 +213,258 @@ theorem x_block (r : Reg) {is : List Instr} (h : is.all (keepsX r) = true) (s : 
   isa.runBlock_preserves (fun s => s.x r) (keepsX r)
     (fun i hi s => step_x_frame i s r (by simpa [keepsX] using hi)) is h s
 
-set_option maxRecDepth 100000 in
-theorem scalar_step (s : State) (hR : EncRegs s) : EncStep 3 s (isa.runBlock encScalarBody s) := by
-  rw [encScalarBody_split, Isa.runBlock_append]
-  have h8 := scalarPre_x8 s hR
-  have hm := mem_block (is := scalarPre) (by decide) s
-  have h0 := x_block 0 (is := scalarPre) (by decide) s
-  have h1 := x_block 1 (is := scalarPre) (by decide) s
-  have h2 := x_block 2 (is := scalarPre) (by decide) s
-  have fr := frame_block (is := scalarPre) (by decide) s
-  generalize isa.runBlock scalarPre s = s1 at h8 hm h0 h1 h2 fr
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · simp only [Isa.runBlock, isa, step, State.setX]
-    rw [hm, h0, h8, Mem.read3]; simp [VB64.encode]
-  · simp [Isa.runBlock, isa, step, State.setX, h0]
-  · simp [Isa.runBlock, isa, step, State.setX, h1]
-  · simp [Isa.runBlock, isa, step, State.setX, h2]
-  · rw [frame_block (is := [strw 8 0 0, addi 0 0 4, addi 1 1 3, subi 2 2 3]) (by decide) s1, fr]
-
 /-- The tails write one final quad and leave x1, x2 alone. -/
 structure TailStep (c : Nat) (s s' : State) : Prop where
   mem : s'.mem = s.mem.write (s.x 0) (VB64.encode (s.mem.read (s.x 1) c))
   x0 : s'.x 0 = s.x 0 + BitVec.ofNat 64 ((c + 2) / 3 * 4)
   frame : encFrame s' = encFrame s
 
+theorem padChar_eq : padChar = 61 := by decide
+
+/-! ## The shared vector core -/
+
+/-- The sextet `encCore` computes for output lane `p` from input lanes in `a`. -/
+def coreIdx (a b c d : V) (p : Fin 16) : Byte :=
+  (ushlB (tblLookup a b c d (shufT 0 p) 0) (shufT 2 p) |||
+   ushlB (tblLookup a b c d (shufT 1 p) 0) (shufT 3 p)) &&& 63
+
+macro "core_tac" : tactic => `(tactic|
+  (simp [coreIdx, shufT, tableReg, encShuf, tblLookup, ushlB]; try bv_decide))
+
+theorem core_k0 (a b c d : V) (g : Nat) (hg : g < 4) :
+    coreIdx a b c d ⟨4 * g, by omega⟩ = a ⟨3 * g, by omega⟩ >>> 2 := by
+  rcases g with _ | _ | _ | _ | g
+  all_goals first | omega | core_tac
+theorem core_k1 (a b c d : V) (g : Nat) (hg : g < 4) :
+    coreIdx a b c d ⟨4 * g + 1, by omega⟩ =
+      ((a ⟨3 * g, by omega⟩ <<< 4) ||| (a ⟨3 * g + 1, by omega⟩ >>> 4)) &&& 63 := by
+  rcases g with _ | _ | _ | _ | g
+  all_goals first | omega | core_tac
+theorem core_k2 (a b c d : V) (g : Nat) (hg : g < 4) :
+    coreIdx a b c d ⟨4 * g + 2, by omega⟩ =
+      ((a ⟨3 * g + 1, by omega⟩ <<< 2) ||| (a ⟨3 * g + 2, by omega⟩ >>> 6)) &&& 63 := by
+  rcases g with _ | _ | _ | _ | g
+  all_goals first | omega | core_tac
+theorem core_k3 (a b c d : V) (g : Nat) (hg : g < 4) :
+    coreIdx a b c d ⟨4 * g + 3, by omega⟩ = a ⟨3 * g + 2, by omega⟩ &&& 63 := by
+  rcases g with _ | _ | _ | _ | g
+  all_goals first | omega | core_tac
+
+abbrev alphaL (b : Byte) : Byte := tblLookup (alphaT 0) (alphaT 1) (alphaT 2) (alphaT 3) b 0
+
+theorem encCore_v6 (s : State) (hR : EncRegs s) :
+    (isa.runBlock encCore s).v 6 = fun p => alphaL (coreIdx (s.v 0) (s.v 1) (s.v 2) (s.v 3) p) := by
+  funext p
+  simp only [encCore, Isa.runBlock, isa, step, State.setV, lane, rAdd]
+  simp [hR.t0, hR.t1, hR.t2, hR.t3, hR.s0, hR.s1, hR.s2, hR.s3, hR.m63, coreIdx, lane, alphaL]
+
+/-- Output lanes `4g..4g+3` are the encoding of input lanes `3g..3g+2`. -/
+theorem core_group (a b c d : V) (g : Nat) (hg : g < 4) :
+    [alphaL (coreIdx a b c d ⟨4 * g, by omega⟩), alphaL (coreIdx a b c d ⟨4 * g + 1, by omega⟩),
+     alphaL (coreIdx a b c d ⟨4 * g + 2, by omega⟩), alphaL (coreIdx a b c d ⟨4 * g + 3, by omega⟩)] =
+      encodeGroup (a ⟨3 * g, by omega⟩) (a ⟨3 * g + 1, by omega⟩) (a ⟨3 * g + 2, by omega⟩) := by
+  rw [core_k0 _ _ _ _ _ hg, core_k1 _ _ _ _ _ hg, core_k2 _ _ _ _ _ hg, core_k3 _ _ _ _ _ hg]
+  generalize a ⟨3 * g, _⟩ = x
+  generalize a ⟨3 * g + 1, _⟩ = y
+  generalize a ⟨3 * g + 2, _⟩ = z
+  rw [alphaL, alphaL, alphaL, alphaL, enc_lane0 x y z, enc_lane1 x y z, enc_lane2 x y z, enc_lane3 x y z]
+  simp [encodeGroup]
+
+theorem leBytes_cat (a b c d : Byte) :
+    leBytes ((d ++ c ++ b ++ a).setWidth 64 : BitVec 64) 4 = [a, b, c, d] := by
+  simp only [leBytes, List.ofFn_succ, List.ofFn_zero, List.cons.injEq, and_true]
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> bv_decide
+
+/-! ## Vector block for 12 bytes -/
+
+def vec12Pre : List Instr := encVec12.take 8
+theorem encVec12_split : encVec12 = vec12Pre ++ [strq 6 0, addi 0 0 16, addi 1 1 12, subi 2 2 12] := rfl
+theorem vec12Pre_split : vec12Pre = [ldrq 0 1] ++ encCore := rfl
+
+theorem vec12_v6 (s : State) (hR : EncRegs s) :
+    List.ofFn ((isa.runBlock vec12Pre s).v 6) = VB64.encode (s.mem.read (s.x 1) 12) := by
+  rw [vec12Pre_split, Isa.runBlock_append]
+  have fr := frame_block (is := [ldrq 0 1]) (by decide) s
+  generalize hs1 : isa.runBlock [ldrq 0 1] s = s1 at fr
+  have h0 : s1.v 0 = fun i => s.mem (s.x 1 + BitVec.ofNat 64 i.val) := by
+    rw [← hs1]; simp [Isa.runBlock, isa, step, State.setV]
+  rw [encCore_v6 s1 (encRegs_of_frame fr hR), h0]
+  apply eq_encode_of _ _ 4 (by simp) (by simp)
+  intro i hi j hj hp
+  simp only [List.getElem_ofFn]
+  have := congrArg (fun l => l.getD j 0) (core_group (fun i => s.mem (s.x 1 + BitVec.ofNat 64 i.val))
+    (s1.v 1) (s1.v 2) (s1.v 3) i hi)
+  simp only [grp, Mem.read_getD _ _ 12 _ (by omega : 3 * i < 12),
+    Mem.read_getD _ _ 12 _ (by omega : 3 * i + 1 < 12), Mem.read_getD _ _ 12 _ (by omega : 3 * i + 2 < 12)]
+  rw [← this]
+  obtain _ | _ | _ | _ | j := j
+  · rfl
+  · rfl
+  · rfl
+  · rfl
+  · omega
+
+set_option maxRecDepth 100000 in
+theorem vec12_step (s : State) (hR : EncRegs s) : EncStep 12 s (isa.runBlock encVec12 s) := by
+  rw [encVec12_split, Isa.runBlock_append]
+  have h6 := vec12_v6 s hR
+  have hm := mem_block (is := vec12Pre) (by decide) s
+  have h0 := x_block 0 (is := vec12Pre) (by decide) s
+  have h1 := x_block 1 (is := vec12Pre) (by decide) s
+  have h2 := x_block 2 (is := vec12Pre) (by decide) s
+  have fr := frame_block (is := vec12Pre) (by decide) s
+  generalize isa.runBlock vec12Pre s = s1 at h6 hm h0 h1 h2 fr
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · simp only [Isa.runBlock, isa, step, State.setX]
+    rw [hm, h0, h6]
+  · simp [Isa.runBlock, isa, step, State.setX, h0]
+  · simp [Isa.runBlock, isa, step, State.setX, h1]
+  · simp [Isa.runBlock, isa, step, State.setX, h2]
+  · rw [frame_block (is := [strq 6 0, addi 0 0 16, addi 1 1 12, subi 2 2 12]) (by decide) s1, fr]
+
+/-! ## One group, and the tails -/
+
+/-- After `insw 0 5`, lanes 0..2 of v0 hold bytes 0..2 of x5. -/
+theorem core_g0 (s : State) (hR : EncRegs s) (x y z : Byte)
+    (h0 : s.v 0 0 = x) (h1 : s.v 0 1 = y) (h2 : s.v 0 2 = z) :
+    [(isa.runBlock encCore s).v 6 0, (isa.runBlock encCore s).v 6 1,
+     (isa.runBlock encCore s).v 6 2, (isa.runBlock encCore s).v 6 3] = encodeGroup x y z := by
+  rw [encCore_v6 s hR]
+  have := core_group (s.v 0) (s.v 1) (s.v 2) (s.v 3) 0 (by omega)
+  simp only [Nat.mul_zero, Nat.zero_add] at this
+  rw [← h0, ← h1, ← h2]; exact this
+
+def scalarLoad : List Instr := encScalarBody.take 8
+theorem encScalarBody_split :
+    encScalarBody = scalarLoad ++ encCore ++ [umovw 8 6, strw 8 0 0, addi 0 0 4, addi 1 1 3, subi 2 2 3] := rfl
+
+set_option maxRecDepth 100000 in
+theorem scalarLoad_v0 (s : State) :
+    (isa.runBlock scalarLoad s).v 0 0 = s.mem (s.x 1) ∧
+    (isa.runBlock scalarLoad s).v 0 1 = s.mem (s.x 1 + 1) ∧
+    (isa.runBlock scalarLoad s).v 0 2 = s.mem (s.x 1 + 2) := by
+  simp [scalarLoad, encScalarBody, Isa.runBlock, isa, step, State.setX, State.setV]
+  generalize s.mem (s.x 1) = a
+  generalize s.mem (s.x 1 + 1) = b
+  generalize s.mem (s.x 1 + 2) = c
+  refine ⟨?_, ?_, ?_⟩ <;> bv_decide
+
+set_option maxRecDepth 100000 in
+theorem scalar_step (s : State) (hR : EncRegs s) : EncStep 3 s (isa.runBlock encScalarBody s) := by
+  rw [encScalarBody_split, Isa.runBlock_append, Isa.runBlock_append]
+  obtain ⟨a0, a1, a2⟩ := scalarLoad_v0 s
+  have hm := mem_block (is := scalarLoad) (by decide) s
+  have h0 := x_block 0 (is := scalarLoad) (by decide) s
+  have h1 := x_block 1 (is := scalarLoad) (by decide) s
+  have h2 := x_block 2 (is := scalarLoad) (by decide) s
+  have fr := frame_block (is := scalarLoad) (by decide) s
+  generalize isa.runBlock scalarLoad s = s1 at a0 a1 a2 hm h0 h1 h2 fr
+  have g := core_g0 s1 (encRegs_of_frame fr hR) _ _ _ a0 a1 a2
+  have hm' := mem_block (is := encCore) (by decide) s1
+  have h0' := x_block 0 (is := encCore) (by decide) s1
+  have h1' := x_block 1 (is := encCore) (by decide) s1
+  have h2' := x_block 2 (is := encCore) (by decide) s1
+  have fr' := frame_block (is := encCore) (by decide) s1
+  generalize isa.runBlock encCore s1 = s2 at g hm' h0' h1' h2' fr'
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · simp only [Isa.runBlock, isa, step, State.setX]
+    simp only [ite_true, show (0 : Reg) ≠ 8 by decide, ite_false]
+    rw [leBytes_cat, g, hm', hm, h0', h0, Mem.read3]; simp [VB64.encode]
+  · simp [Isa.runBlock, isa, step, State.setX, h0, h0']
+  · simp [Isa.runBlock, isa, step, State.setX, h1, h1']
+  · simp [Isa.runBlock, isa, step, State.setX, h2, h2']
+  · rw [frame_block (is := [umovw 8 6, strw 8 0 0, addi 0 0 4, addi 1 1 3, subi 2 2 3]) (by decide) s2, fr', fr]
+
+def tail1Fin : List Instr := [umovw 8 6, andm 8 8 16] ++ padPair
+def tail2Fin : List Instr := [umovw 8 6, andm 8 8 24, movz 7 0x3d, lsli 7 7 24, orr 8 8 7]
+theorem encTail1_split :
+    encTail1 = [ldrb 5 1 0, insw 0 5] ++ encCore ++ tail1Fin ++ [strw 8 0 0, addi 0 0 4] := rfl
+theorem encTail2_split :
+    encTail2 = [ldrb 5 1 0, ldrb 6 1 1, lsli 6 6 8, orr 5 5 6, insw 0 5] ++ encCore ++ tail2Fin ++
+      [strw 8 0 0, addi 0 0 4] := rfl
+
+theorem tail1Fin_x8 (s : State) :
+    leBytes ((isa.runBlock tail1Fin s).x 8) 4 = [s.v 6 0, s.v 6 1, 61, 61] := by
+  simp [tail1Fin, padPair, Isa.runBlock, isa, step, State.setX, leBytes, List.ofFn_succ]
+  generalize s.v 6 0 = a; generalize s.v 6 1 = b; generalize s.v 6 2 = c; generalize s.v 6 3 = d
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> bv_decide
+
+theorem tail2Fin_x8 (s : State) :
+    leBytes ((isa.runBlock tail2Fin s).x 8) 4 = [s.v 6 0, s.v 6 1, s.v 6 2, 61] := by
+  simp [tail2Fin, Isa.runBlock, isa, step, State.setX, leBytes, List.ofFn_succ]
+  generalize s.v 6 0 = a; generalize s.v 6 1 = b; generalize s.v 6 2 = c; generalize s.v 6 3 = d
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> bv_decide
+
+theorem tail1Load_v0 (s : State) :
+    (isa.runBlock [ldrb 5 1 0, insw 0 5] s).v 0 0 = s.mem (s.x 1) ∧
+    (isa.runBlock [ldrb 5 1 0, insw 0 5] s).v 0 1 = 0 ∧
+    (isa.runBlock [ldrb 5 1 0, insw 0 5] s).v 0 2 = 0 := by
+  simp [Isa.runBlock, isa, step, State.setX, State.setV]
+  generalize s.mem (s.x 1) = a
+  refine ⟨?_, ?_, ?_⟩ <;> bv_decide
+
+theorem tail2Load_v0 (s : State) :
+    (isa.runBlock [ldrb 5 1 0, ldrb 6 1 1, lsli 6 6 8, orr 5 5 6, insw 0 5] s).v 0 0 = s.mem (s.x 1) ∧
+    (isa.runBlock [ldrb 5 1 0, ldrb 6 1 1, lsli 6 6 8, orr 5 5 6, insw 0 5] s).v 0 1 = s.mem (s.x 1 + 1) ∧
+    (isa.runBlock [ldrb 5 1 0, ldrb 6 1 1, lsli 6 6 8, orr 5 5 6, insw 0 5] s).v 0 2 = 0 := by
+  simp [Isa.runBlock, isa, step, State.setX, State.setV]
+  generalize s.mem (s.x 1) = a
+  generalize s.mem (s.x 1 + 1) = b
+  refine ⟨?_, ?_, ?_⟩ <;> bv_decide
+
 set_option maxRecDepth 100000 in
 theorem tail1_step (s : State) (hR : EncRegs s) : TailStep 1 s (isa.runBlock encTail1 s) := by
-  rw [encTail1_split, Isa.runBlock_append]
-  have h8 := tail1Pre_x8 s hR
-  have hm := mem_block (is := tail1Pre) (by decide) s
-  have h0 := x_block 0 (is := tail1Pre) (by decide) s
-  have fr := frame_block (is := tail1Pre) (by decide) s
-  generalize isa.runBlock tail1Pre s = s1 at h8 hm h0 fr
+  rw [encTail1_split, Isa.runBlock_append, Isa.runBlock_append, Isa.runBlock_append]
+  obtain ⟨a0, a1, a2⟩ := tail1Load_v0 s
+  have hm := mem_block (is := [ldrb 5 1 0, insw 0 5]) (by decide) s
+  have h0 := x_block 0 (is := [ldrb 5 1 0, insw 0 5]) (by decide) s
+  have h1 := x_block 1 (is := [ldrb 5 1 0, insw 0 5]) (by decide) s
+  have fr := frame_block (is := [ldrb 5 1 0, insw 0 5]) (by decide) s
+  generalize isa.runBlock [ldrb 5 1 0, insw 0 5] s = s1 at a0 a1 a2 hm h0 h1 fr
+  have g := core_g0 s1 (encRegs_of_frame fr hR) _ _ _ a0 a1 a2
+  have hm' := mem_block (is := encCore) (by decide) s1
+  have h0' := x_block 0 (is := encCore) (by decide) s1
+  have fr' := frame_block (is := encCore) (by decide) s1
+  generalize isa.runBlock encCore s1 = s2 at g hm' h0' fr'
+  have h8 := tail1Fin_x8 s2
+  have hm'' := mem_block (is := tail1Fin) (by decide) s2
+  have h0'' := x_block 0 (is := tail1Fin) (by decide) s2
+  have fr'' := frame_block (is := tail1Fin) (by decide) s2
+  generalize isa.runBlock tail1Fin s2 = s3 at h8 hm'' h0'' fr''
   refine ⟨?_, ?_, ?_⟩
   · simp only [Isa.runBlock, isa, step, State.setX]
-    rw [hm, h0, h8]; simp [Mem.read, List.ofFn_succ]
-  · simp [Isa.runBlock, isa, step, State.setX, h0]
-  · rw [frame_block (is := [strw 8 0 0, addi 0 0 4]) (by decide) s1, fr]
+    rw [h8, hm'', hm', hm, h0'', h0', h0]
+    simp only [Mem.read, List.ofFn_succ, List.ofFn_zero, VB64.encode, padChar_eq]
+    simp at g ⊢
+    rw [← g]; rfl
+  · simp [Isa.runBlock, isa, step, State.setX, h0, h0', h0'']
+  · rw [frame_block (is := [strw 8 0 0, addi 0 0 4]) (by decide) s3, fr'', fr', fr]
 
 set_option maxRecDepth 100000 in
 theorem tail2_step (s : State) (hR : EncRegs s) : TailStep 2 s (isa.runBlock encTail2 s) := by
-  rw [encTail2_split, Isa.runBlock_append]
-  have h8 := tail2Pre_x8 s hR
-  have hm := mem_block (is := tail2Pre) (by decide) s
-  have h0 := x_block 0 (is := tail2Pre) (by decide) s
-  have fr := frame_block (is := tail2Pre) (by decide) s
-  generalize isa.runBlock tail2Pre s = s1 at h8 hm h0 fr
+  rw [encTail2_split, Isa.runBlock_append, Isa.runBlock_append, Isa.runBlock_append]
+  obtain ⟨a0, a1, a2⟩ := tail2Load_v0 s
+  have hm := mem_block (is := [ldrb 5 1 0, ldrb 6 1 1, lsli 6 6 8, orr 5 5 6, insw 0 5]) (by decide) s
+  have h0 := x_block 0 (is := [ldrb 5 1 0, ldrb 6 1 1, lsli 6 6 8, orr 5 5 6, insw 0 5]) (by decide) s
+  have fr := frame_block (is := [ldrb 5 1 0, ldrb 6 1 1, lsli 6 6 8, orr 5 5 6, insw 0 5]) (by decide) s
+  generalize isa.runBlock [ldrb 5 1 0, ldrb 6 1 1, lsli 6 6 8, orr 5 5 6, insw 0 5] s = s1 at a0 a1 a2 hm h0 fr
+  have g := core_g0 s1 (encRegs_of_frame fr hR) _ _ _ a0 a1 a2
+  have hm' := mem_block (is := encCore) (by decide) s1
+  have h0' := x_block 0 (is := encCore) (by decide) s1
+  have fr' := frame_block (is := encCore) (by decide) s1
+  generalize isa.runBlock encCore s1 = s2 at g hm' h0' fr'
+  have h8 := tail2Fin_x8 s2
+  have hm'' := mem_block (is := tail2Fin) (by decide) s2
+  have h0'' := x_block 0 (is := tail2Fin) (by decide) s2
+  have fr'' := frame_block (is := tail2Fin) (by decide) s2
+  generalize isa.runBlock tail2Fin s2 = s3 at h8 hm'' h0'' fr''
   refine ⟨?_, ?_, ?_⟩
   · simp only [Isa.runBlock, isa, step, State.setX]
-    rw [hm, h0, h8]; simp [Mem.read, List.ofFn_succ]
-  · simp [Isa.runBlock, isa, step, State.setX, h0]
-  · rw [frame_block (is := [strw 8 0 0, addi 0 0 4]) (by decide) s1, fr]
+    rw [h8, hm'', hm', hm, h0'', h0', h0]
+    simp only [Mem.read, List.ofFn_succ, List.ofFn_zero, VB64.encode, padChar_eq]
+    simp at g ⊢
+    rw [← g]; rfl
+  · simp [Isa.runBlock, isa, step, State.setX, h0, h0', h0'']
+  · rw [frame_block (is := [strw 8 0 0, addi 0 0 4]) (by decide) s3, fr'', fr', fr]
 
 end VB64.Arm

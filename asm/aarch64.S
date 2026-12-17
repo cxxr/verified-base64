@@ -14,18 +14,14 @@ SYM(vb64_encode_neon):
     ldr q17, Lvb64_encode_neon_1+16
     ldr q18, Lvb64_encode_neon_1+32
     ldr q19, Lvb64_encode_neon_1+48
+    ldr q20, Lvb64_encode_neon_2+0
+    ldr q21, Lvb64_encode_neon_2+16
+    ldr q22, Lvb64_encode_neon_2+32
+    ldr q23, Lvb64_encode_neon_2+48
     movi v31.16b, #63
-    mov x9, #25
-    mov x10, #51
-    mov x11, #61
-    mov x12, #62
-    mov x13, #6
-    mov x14, #75
-    mov x15, #15
-    mov x16, #3
-    b Lvb64_encode_neon_12
+    b Lvb64_encode_neon_5
 .p2align 4
-Lvb64_encode_neon_11:
+Lvb64_encode_neon_4:
     ld3 {v0.16b, v1.16b, v2.16b}, [x1], #48
     ushr v3.16b, v0.16b, #2
     shl v4.16b, v0.16b, #4
@@ -43,245 +39,98 @@ Lvb64_encode_neon_11:
     tbl v27.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v6.16b
     st4 {v24.16b, v25.16b, v26.16b, v27.16b}, [x0], #64
     sub x2, x2, #48
-Lvb64_encode_neon_12:
+Lvb64_encode_neon_5:
     cmp x2, #48
-    b.hs Lvb64_encode_neon_11
-    b Lvb64_encode_neon_31
+    b.hs Lvb64_encode_neon_4
+    b Lvb64_encode_neon_24
 .p2align 4
-Lvb64_encode_neon_30:
+Lvb64_encode_neon_23:
+    ldr q0, [x1]
+    tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
+    tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
+    ushl v4.16b, v4.16b, v22.16b
+    ushl v5.16b, v5.16b, v23.16b
+    orr v4.16b, v4.16b, v5.16b
+    and v4.16b, v4.16b, v31.16b
+    tbl v6.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v4.16b
+    str q6, [x0]
+    add x0, x0, #16
+    add x1, x1, #12
+    sub x2, x2, #12
+Lvb64_encode_neon_24:
+    cmp x2, #16
+    b.hs Lvb64_encode_neon_23
+    b Lvb64_encode_neon_38
+.p2align 4
+Lvb64_encode_neon_37:
     ldrb w5, [x1, #0]
     ldrb w6, [x1, #1]
     ldrb w7, [x1, #2]
-    lsl x5, x5, #16
     lsl x6, x6, #8
+    lsl x7, x7, #16
     orr x5, x5, x6
     orr x5, x5, x7
-    mov x8, #0
-    lsr x6, x5, #18
-    and x6, x6, #63
-    add x7, x6, #65
-    sub x17, x9, x6
-    asr x17, x17, #63
-    and x17, x17, x13
-    add x7, x7, x17
-    sub x17, x10, x6
-    asr x17, x17, #63
-    and x17, x17, x14
-    sub x7, x7, x17
-    sub x17, x11, x6
-    asr x17, x17, #63
-    and x17, x17, x15
-    sub x7, x7, x17
-    sub x17, x12, x6
-    asr x17, x17, #63
-    and x17, x17, x16
-    add x7, x7, x17
-    lsl x7, x7, #0
-    orr x8, x8, x7
-    lsr x6, x5, #12
-    and x6, x6, #63
-    add x7, x6, #65
-    sub x17, x9, x6
-    asr x17, x17, #63
-    and x17, x17, x13
-    add x7, x7, x17
-    sub x17, x10, x6
-    asr x17, x17, #63
-    and x17, x17, x14
-    sub x7, x7, x17
-    sub x17, x11, x6
-    asr x17, x17, #63
-    and x17, x17, x15
-    sub x7, x7, x17
-    sub x17, x12, x6
-    asr x17, x17, #63
-    and x17, x17, x16
-    add x7, x7, x17
-    lsl x7, x7, #8
-    orr x8, x8, x7
-    lsr x6, x5, #6
-    and x6, x6, #63
-    add x7, x6, #65
-    sub x17, x9, x6
-    asr x17, x17, #63
-    and x17, x17, x13
-    add x7, x7, x17
-    sub x17, x10, x6
-    asr x17, x17, #63
-    and x17, x17, x14
-    sub x7, x7, x17
-    sub x17, x11, x6
-    asr x17, x17, #63
-    and x17, x17, x15
-    sub x7, x7, x17
-    sub x17, x12, x6
-    asr x17, x17, #63
-    and x17, x17, x16
-    add x7, x7, x17
-    lsl x7, x7, #16
-    orr x8, x8, x7
-    lsr x6, x5, #0
-    and x6, x6, #63
-    add x7, x6, #65
-    sub x17, x9, x6
-    asr x17, x17, #63
-    and x17, x17, x13
-    add x7, x7, x17
-    sub x17, x10, x6
-    asr x17, x17, #63
-    and x17, x17, x14
-    sub x7, x7, x17
-    sub x17, x11, x6
-    asr x17, x17, #63
-    and x17, x17, x15
-    sub x7, x7, x17
-    sub x17, x12, x6
-    asr x17, x17, #63
-    and x17, x17, x16
-    add x7, x7, x17
-    lsl x7, x7, #24
-    orr x8, x8, x7
+    fmov s0, w5
+    tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
+    tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
+    ushl v4.16b, v4.16b, v22.16b
+    ushl v5.16b, v5.16b, v23.16b
+    orr v4.16b, v4.16b, v5.16b
+    and v4.16b, v4.16b, v31.16b
+    tbl v6.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v4.16b
+    fmov w8, s6
     str w8, [x0, #0]
     add x0, x0, #4
     add x1, x1, #3
     sub x2, x2, #3
-Lvb64_encode_neon_31:
+Lvb64_encode_neon_38:
     cmp x2, #3
-    b.hs Lvb64_encode_neon_30
+    b.hs Lvb64_encode_neon_37
     cmp x2, #1
-    b.ne Lvb64_encode_neon_128
+    b.ne Lvb64_encode_neon_59
     ldrb w5, [x1, #0]
-    lsl x5, x5, #16
-    mov x8, #0
-    lsr x6, x5, #18
-    and x6, x6, #63
-    add x7, x6, #65
-    sub x17, x9, x6
-    asr x17, x17, #63
-    and x17, x17, x13
-    add x7, x7, x17
-    sub x17, x10, x6
-    asr x17, x17, #63
-    and x17, x17, x14
-    sub x7, x7, x17
-    sub x17, x11, x6
-    asr x17, x17, #63
-    and x17, x17, x15
-    sub x7, x7, x17
-    sub x17, x12, x6
-    asr x17, x17, #63
-    and x17, x17, x16
-    add x7, x7, x17
-    lsl x7, x7, #0
-    orr x8, x8, x7
-    lsr x6, x5, #12
-    and x6, x6, #63
-    add x7, x6, #65
-    sub x17, x9, x6
-    asr x17, x17, #63
-    and x17, x17, x13
-    add x7, x7, x17
-    sub x17, x10, x6
-    asr x17, x17, #63
-    and x17, x17, x14
-    sub x7, x7, x17
-    sub x17, x11, x6
-    asr x17, x17, #63
-    and x17, x17, x15
-    sub x7, x7, x17
-    sub x17, x12, x6
-    asr x17, x17, #63
-    and x17, x17, x16
-    add x7, x7, x17
-    lsl x7, x7, #8
-    orr x8, x8, x7
+    fmov s0, w5
+    tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
+    tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
+    ushl v4.16b, v4.16b, v22.16b
+    ushl v5.16b, v5.16b, v23.16b
+    orr v4.16b, v4.16b, v5.16b
+    and v4.16b, v4.16b, v31.16b
+    tbl v6.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v4.16b
+    fmov w8, s6
+    and x8, x8, #65535
     mov x7, #15677
     lsl x7, x7, #16
     orr x8, x8, x7
     str w8, [x0, #0]
     add x0, x0, #4
-    b Lvb64_encode_neon_129
-Lvb64_encode_neon_128:
+    b Lvb64_encode_neon_60
+Lvb64_encode_neon_59:
     cmp x2, #2
-    b.ne Lvb64_encode_neon_180
+    b.ne Lvb64_encode_neon_77
     ldrb w5, [x1, #0]
     ldrb w6, [x1, #1]
-    lsl x5, x5, #16
     lsl x6, x6, #8
     orr x5, x5, x6
-    mov x8, #0
-    lsr x6, x5, #18
-    and x6, x6, #63
-    add x7, x6, #65
-    sub x17, x9, x6
-    asr x17, x17, #63
-    and x17, x17, x13
-    add x7, x7, x17
-    sub x17, x10, x6
-    asr x17, x17, #63
-    and x17, x17, x14
-    sub x7, x7, x17
-    sub x17, x11, x6
-    asr x17, x17, #63
-    and x17, x17, x15
-    sub x7, x7, x17
-    sub x17, x12, x6
-    asr x17, x17, #63
-    and x17, x17, x16
-    add x7, x7, x17
-    lsl x7, x7, #0
-    orr x8, x8, x7
-    lsr x6, x5, #12
-    and x6, x6, #63
-    add x7, x6, #65
-    sub x17, x9, x6
-    asr x17, x17, #63
-    and x17, x17, x13
-    add x7, x7, x17
-    sub x17, x10, x6
-    asr x17, x17, #63
-    and x17, x17, x14
-    sub x7, x7, x17
-    sub x17, x11, x6
-    asr x17, x17, #63
-    and x17, x17, x15
-    sub x7, x7, x17
-    sub x17, x12, x6
-    asr x17, x17, #63
-    and x17, x17, x16
-    add x7, x7, x17
-    lsl x7, x7, #8
-    orr x8, x8, x7
-    lsr x6, x5, #6
-    and x6, x6, #63
-    add x7, x6, #65
-    sub x17, x9, x6
-    asr x17, x17, #63
-    and x17, x17, x13
-    add x7, x7, x17
-    sub x17, x10, x6
-    asr x17, x17, #63
-    and x17, x17, x14
-    sub x7, x7, x17
-    sub x17, x11, x6
-    asr x17, x17, #63
-    and x17, x17, x15
-    sub x7, x7, x17
-    sub x17, x12, x6
-    asr x17, x17, #63
-    and x17, x17, x16
-    add x7, x7, x17
-    lsl x7, x7, #16
-    orr x8, x8, x7
+    fmov s0, w5
+    tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
+    tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
+    ushl v4.16b, v4.16b, v22.16b
+    ushl v5.16b, v5.16b, v23.16b
+    orr v4.16b, v4.16b, v5.16b
+    and v4.16b, v4.16b, v31.16b
+    tbl v6.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v4.16b
+    fmov w8, s6
+    and x8, x8, #16777215
     mov x7, #61
     lsl x7, x7, #24
     orr x8, x8, x7
     str w8, [x0, #0]
     add x0, x0, #4
-    b Lvb64_encode_neon_181
-Lvb64_encode_neon_180:
-Lvb64_encode_neon_181:
-Lvb64_encode_neon_129:
+    b Lvb64_encode_neon_78
+Lvb64_encode_neon_77:
+Lvb64_encode_neon_78:
+Lvb64_encode_neon_60:
     sub x0, x0, x3
     ret
 .p2align 4
@@ -290,6 +139,12 @@ Lvb64_encode_neon_1:
 .byte 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66
 .byte 0x67, 0x68, 0x69, 0x6a, 0x6b, 0x6c, 0x6d, 0x6e, 0x6f, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76
 .byte 0x77, 0x78, 0x79, 0x7a, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x2b, 0x2f
+.p2align 4
+Lvb64_encode_neon_2:
+.byte 0x0, 0x0, 0x1, 0x2, 0x3, 0x3, 0x4, 0x5, 0x6, 0x6, 0x7, 0x8, 0x9, 0x9, 0xa, 0xb
+.byte 0xff, 0x1, 0x2, 0xff, 0xff, 0x4, 0x5, 0xff, 0xff, 0x7, 0x8, 0xff, 0xff, 0xa, 0xb, 0xff
+.byte 0xfe, 0x4, 0x2, 0x0, 0xfe, 0x4, 0x2, 0x0, 0xfe, 0x4, 0x2, 0x0, 0xfe, 0x4, 0x2, 0x0
+.byte 0x0, 0xfc, 0xfa, 0x0, 0x0, 0xfc, 0xfa, 0x0, 0x0, 0xfc, 0xfa, 0x0, 0x0, 0xfc, 0xfa, 0x0
 
 .text
 .p2align 4

@@ -35,43 +35,45 @@ def encNeonBody : List Instr :=
     st4 24 0,
     subi 2 2 48 ]
 
-/-- Branch-free sextet → character in `c`, using temp `t` and constants in
-    x9..x16 (25, 51, 61, 62, 6, 75, 15, 3). -/
-def encMap (c v t : Reg) : List Instr :=
-  [ addi c v 65,
-    sub t 9 v, asri t t 63, and t t 13, add c c t,
-    sub t 10 v, asri t t 63, and t t 14, sub c c t,
-    sub t 11 v, asri t t 63, and t t 15, sub c c t,
-    sub t 12 v, asri t t 63, and t t 16, add c c t ]
+/-- Shuffle and shift constants for `encCore` (v20..v23). Output lane
+    `4g+k` combines input lanes `idxA` and `idxB` (0xFF gives zero), shifted by
+    `sA` and `sB` (negative shifts right). -/
+def encShuf : List Byte :=
+  let idxA := [0, 0, 1, 2]; let idxB : List Nat := [255, 1, 2, 255]
+  let sA : List Byte := [0xFE, 4, 2, 0]; let sB : List Byte := [0, 0xFC, 0xFA, 0]
+  let per (f : Nat → Nat → Byte) := (List.range 16).map fun p => f (p / 4) (p % 4)
+  per (fun g k => BitVec.ofNat 8 (3 * g + idxA.getD k 0)) ++
+  per (fun g k => let b := idxB.getD k 0; BitVec.ofNat 8 (if b = 255 then 255 else 3 * g + b)) ++
+  per (fun _ k => sA.getD k 0) ++ per (fun _ k => sB.getD k 0)
 
-def encConsts : List Instr :=
-  [ movz 9 25, movz 10 51, movz 11 61, movz 12 62, movz 13 6, movz 14 75, movz 15 15, movz 16 3 ]
+/-- Up to 12 input bytes in v0 lanes 0..11 → their characters in v6. -/
+def encCore : List Instr :=
+  [ tbl4 4 0 20, tbl4 5 0 21, ushl 4 4 22, ushl 5 5 23, vorr 4 4 5, vand 4 4 31, tbl4 6 16 4 ]
 
-/-- Sextet `k` (0 = most significant) of the 24-bit group in x5, as a char in
-    byte `k` of x8 (x8 must start at zero). -/
-def encSextet (k : Nat) : List Instr :=
-  [ lsri 6 5 (18 - 6 * k), andm 6 6 6 ] ++ encMap 7 6 17 ++ [ lsli 7 7 (8 * k), orr 8 8 7 ]
+/-- 12 input bytes → 16 chars. Reads 16 bytes, so it runs while at least 16 remain. -/
+def encVec12 : List Instr :=
+  [ ldrq 0 1 ] ++ encCore ++ [ strq 6 0, addi 0 0 16, addi 1 1 12, subi 2 2 12 ]
 
 def encScalarBody : List Instr :=
-  [ ldrb 5 1 0, ldrb 6 1 1, ldrb 7 1 2,
-    lsli 5 5 16, lsli 6 6 8, orr 5 5 6, orr 5 5 7,
-    movz 8 0 ] ++ encSextet 0 ++ encSextet 1 ++ encSextet 2 ++ encSextet 3 ++
-  [ strw 8 0 0, addi 0 0 4, addi 1 1 3, subi 2 2 3 ]
+  [ ldrb 5 1 0, ldrb 6 1 1, ldrb 7 1 2, lsli 6 6 8, lsli 7 7 16, orr 5 5 6, orr 5 5 7, insw 0 5 ] ++
+  encCore ++ [ umovw 8 6, strw 8 0 0, addi 0 0 4, addi 1 1 3, subi 2 2 3 ]
 
 def padPair : List Instr := [ movz 7 0x3d3d, lsli 7 7 16, orr 8 8 7 ]
 
 def encTail1 : List Instr :=
-  [ ldrb 5 1 0, lsli 5 5 16, movz 8 0 ] ++ encSextet 0 ++ encSextet 1 ++ padPair ++
+  [ ldrb 5 1 0, insw 0 5 ] ++ encCore ++ [ umovw 8 6, andm 8 8 16 ] ++ padPair ++
   [ strw 8 0 0, addi 0 0 4 ]
 
 def encTail2 : List Instr :=
-  [ ldrb 5 1 0, ldrb 6 1 1, lsli 5 5 16, lsli 6 6 8, orr 5 5 6, movz 8 0 ] ++
-  encSextet 0 ++ encSextet 1 ++ encSextet 2 ++
-  [ movz 7 0x3d, lsli 7 7 24, orr 8 8 7, strw 8 0 0, addi 0 0 4 ]
+  [ ldrb 5 1 0, ldrb 6 1 1, lsli 6 6 8, orr 5 5 6, insw 0 5 ] ++ encCore ++
+  [ umovw 8 6, andm 8 8 24, movz 7 0x3d, lsli 7 7 24, orr 8 8 7, strw 8 0 0, addi 0 0 4 ]
+
+def encSetup : List Instr := [addi 3 0 0, vtable 16 4 alphabet, vtable 20 4 encShuf, movi 31 63]
 
 def encodeBody : P :=
-  .seq (.block ([addi 3 0 0, vtable 16 4 alphabet, movi 31 63] ++ encConsts)) <|
+  .seq (.block encSetup) <|
   .seq (.while (.geu 2 48) (.block encNeonBody)) <|
+  .seq (.while (.geu 2 16) (.block encVec12)) <|
   .seq (.while (.geu 2 3) (.block encScalarBody)) <|
   .ite (.eqi 2 1) (.block encTail1) (.ite (.eqi 2 2) (.block encTail2) (.block []))
 

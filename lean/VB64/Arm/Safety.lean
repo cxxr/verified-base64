@@ -25,16 +25,16 @@ def okI : Instr → Bool
       !isPub d || (isPub n && isPub m)
   | .ldrb d n _ => isPub n && !isPub d
   | .strb _ n _ | .strh _ n _ | .strw _ n _ => isPub n
-  | .ld3 _ n | .ld4 _ n | .st3 _ n | .st4 _ n => isPub n
-  | .umov d _ => !isPub d
+  | .ld3 _ n | .ld4 _ n | .st3 _ n | .st4 _ n | .ldrq _ n | .strq _ n => isPub n
+  | .umov d _ | .umovw d _ => !isPub d
   | .vtable .. | .movi .. | .ushr .. | .shl .. | .vand .. | .vorr .. | .vsub ..
-  | .tbl4 .. | .tbx4 .. | .umaxv .. => true
+  | .tbl4 .. | .tbx4 .. | .umaxv .. | .ushl .. | .insw .. => true
 
 def okC : Cond → Bool
   | .geu r _ | .eqi r _ | .aligned4 r => isPub r
 
 def quiet : Instr → Bool
-  | .ldrb .. | .strb .. | .strh .. | .strw .. | .ld3 .. | .ld4 .. | .st3 .. | .st4 .. => false
+  | .ldrb .. | .strb .. | .strh .. | .strw .. | .ld3 .. | .ld4 .. | .st3 .. | .st4 .. | .ldrq .. | .strq .. => false
   | _ => true
 
 theorem pub_eq {s₁ s₂ : State} (h : pubOf s₁ = pubOf s₂) {r : Reg} (hr : isPub r = true) :
@@ -81,7 +81,9 @@ theorem okI_sound : ∀ i, okI i = true → ∀ s₁ s₂, pubOf s₁ = pubOf s�
     refine ⟨by simp [leak, hx _ hi], ?_⟩
     simp only [step, stN]
     exact pubOf_setX (by simp [h]) _ (fun _ => by simp [hx _ hi])
-  case umov => exact ⟨rfl, pubOf_setX h _ (fun hd => by simp_all)⟩
+  case umov | umovw => exact ⟨rfl, pubOf_setX h _ (fun hd => by simp_all)⟩
+  case ldrq => exact ⟨by simp [leak, hx _ hi], by simp [step, h]⟩
+  case strq => exact ⟨by simp [leak, hx _ hi], by simp [step, h]⟩
   all_goals exact ⟨rfl, by simp [step, h]⟩
 
 def ctCert : Isa.CTCert isa where
@@ -118,7 +120,7 @@ def preserved (s : State) : (Fin 13 → BitVec 64) × (Fin 8 → V) :=
 def writesX : Instr → Option Reg
   | .movz d _ | .addi d _ _ | .subi d _ _ | .add d _ _ | .sub d _ _ | .and d _ _ | .orr d _ _
   | .eor d _ _ | .bic d _ _ | .orn d _ _ | .lsli d _ _ | .lsri d _ _ | .asri d _ _ | .andm d _ _
-  | .ldrb d _ _ | .umov d _ => some d
+  | .ldrb d _ _ | .umov d _ | .umovw d _ => some d
   | .ld3 _ n | .ld4 _ n | .st3 _ n | .st4 _ n => some n
   | _ => none
 
@@ -128,7 +130,7 @@ def writesV : Instr → Option (Reg × Nat)
   | .ld3 t _ => some (t, 3)
   | .ld4 t _ => some (t, 4)
   | .movi d _ | .ushr d _ _ | .shl d _ _ | .vand d _ _ | .vorr d _ _ | .vsub d _ _
-  | .tbl4 d _ _ | .tbx4 d _ _ | .umaxv d _ => some (d, 1)
+  | .tbl4 d _ _ | .tbx4 d _ _ | .umaxv d _ | .ldrq d _ | .ushl d _ _ | .insw d _ => some (d, 1)
   | _ => none
 
 def abiOK (i : Instr) : Bool :=
