@@ -1,0 +1,9 @@
+name = "VB64"
+defaultTargets = ["VB64", "emit"]
+
+[[lean_lib]]
+name = "VB64"
+
+[[lean_exe]]
+name = "emit"
+root = "Emit"
