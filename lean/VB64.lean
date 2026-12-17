@@ -25,3 +25,8 @@ import VB64.X86.DecodeMain
 import VB64.Arm32.Mem
 import VB64.Arm32.Isa
 import VB64.Arm32.Code
+import VB64.Arm32.MemLemmas
+import VB64.Arm32.Safety
+import VB64.Arm32.Lemmas
+import VB64.Arm32.EncodeProof
+import VB64.Arm32.EncodeMain
