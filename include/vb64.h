@@ -1,0 +1,34 @@
+#ifndef VB64_H
+#define VB64_H
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Encoded length of n input bytes. */
+#define VB64_ENCODED_LEN(n) ((((n) + 2) / 3) * 4)
+/* Destination capacity vb64_decode requires for n input chars. */
+#define VB64_DECODE_CAPACITY(n) (((n) / 4) * 3)
+
+/* RFC 4648 base64 with padding. Writes VB64_ENCODED_LEN(n) bytes to dst and
+   returns that length. dst must not overlap src. Constant time in the
+   contents of src. */
+size_t vb64_encode(uint8_t *dst, const uint8_t *src, size_t n);
+
+/* Strict RFC 4648 decoding: rejects non-alphabet characters, bad padding and
+   non-zero trailing bits, so each byte string has exactly one accepted
+   encoding. Returns the decoded length, or -1 if src is not valid. Writes up
+   to VB64_DECODE_CAPACITY(n) bytes to dst (contents beyond the returned
+   length, or on error, are unspecified). dst must not overlap src. Constant
+   time in the contents of src. */
+ptrdiff_t vb64_decode(uint8_t *dst, const uint8_t *src, size_t n);
+
+/* Name of the implementation vb64_encode/vb64_decode dispatch to. */
+const char *vb64_impl(void);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
