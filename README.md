@@ -78,6 +78,7 @@ lean/VB64/X86/Encode*.lean             x86-64 encode correctness
 lean/VB64/X86/Decode*.lean             x86-64 decode correctness
 lean/Emit.lean                         prints asm/aarch64.S and asm/x86_64.S
 include/vb64.h, src/dispatch.c         C API and runtime dispatch
+go/                                    Go package (cgo wrapper, tests, benchmarks)
 tests/, bench/                         differential tests and throughput benchmark
 ```
 
@@ -92,11 +93,27 @@ make test          # native architecture
 make test ARCH=x86_64          # on Apple silicon, runs under Rosetta
 VB64_FORCE_SCALAR=1 build/x86_64/test
 make bench
+make shared        # build/<arch>/libvb64.{so,dylib}, for ctypes, Java FFM, etc.
+make go-test       # Go wrapper tests against encoding/base64; also ARCH=x86_64
 ```
 
 The tests cover the RFC vectors, invalid inputs, 20,000 random round trips
 and corruptions against a reference implementation, guard-page bounds checks,
 and every final-quad character combination.
+
+## Go
+
+The `go/` package links the static library through cgo, so run `make` (or
+`make ARCH=x86_64` for amd64) before `go build`. It exposes `Encode`,
+`EncodeToString`, `Decode`, `DecodeString` and `Impl`. The decoder is strict:
+unlike `encoding/base64` it rejects `\r` and `\n`, and it agrees with
+`base64.StdEncoding.Strict()` on everything else. The wrapper is trusted, not
+proven. It checks buffer sizes and overlap before calling into C.
+
+Each cgo call costs tens of nanoseconds, so on an M5 Pro the stdlib is faster
+for tiny inputs (16 bytes: 0.45 vs 2.7 GB/s encode). vb64 is faster from about
+256 bytes up. At 1 MiB it runs 22.5 GB/s encode and 16.3 GB/s decode, against
+3.5 and 4.8 GB/s for the stdlib (`go test -bench .` in `go/`).
 
 ## Performance
 

@@ -10,17 +10,28 @@ else
   ASM := asm/aarch64.S
 endif
 
+ifeq ($(shell uname),Darwin)
+  SHARED := $(BUILD)/libvb64.dylib
+  SHARED_FLAGS := -dynamiclib -install_name @rpath/libvb64.dylib
+else
+  SHARED := $(BUILD)/libvb64.so
+  SHARED_FLAGS := -shared -Wl,-soname,libvb64.so
+endif
+
 LIB_OBJS := $(BUILD)/asm.o $(BUILD)/dispatch.o
 
-.PHONY: all test bench proofs asm check-asm clean
+.PHONY: all shared test bench go-test proofs asm check-asm clean
 all: $(BUILD)/libvb64.a
+shared: $(SHARED)
 
 $(BUILD)/asm.o: $(ASM) | $(BUILD)
 	$(CC) $(TARGET) -c $< -o $@
 $(BUILD)/dispatch.o: src/dispatch.c include/vb64.h | $(BUILD)
-	$(CC) $(TARGET) $(CFLAGS) -Iinclude -c $< -o $@
+	$(CC) $(TARGET) $(CFLAGS) -fPIC -Iinclude -c $< -o $@
 $(BUILD)/libvb64.a: $(LIB_OBJS)
 	ar rcs $@ $^
+$(SHARED): $(LIB_OBJS)
+	$(CC) $(TARGET) $(SHARED_FLAGS) -o $@ $^
 $(BUILD)/test: tests/test.c tests/ref.h $(BUILD)/libvb64.a
 	$(CC) $(TARGET) $(CFLAGS) -Iinclude -o $@ tests/test.c $(BUILD)/libvb64.a
 $(BUILD)/bench: bench/bench.c $(BUILD)/libvb64.a
@@ -32,6 +43,8 @@ test: $(BUILD)/test
 	$(BUILD)/test
 bench: $(BUILD)/bench
 	$(BUILD)/bench
+go-test: $(BUILD)/libvb64.a
+	cd go && CGO_ENABLED=1 GOARCH=$(if $(filter x86_64,$(ARCH)),amd64,arm64) CC="$(CC) $(TARGET)" go test ./...
 
 proofs:
 	cd lean && lake build
