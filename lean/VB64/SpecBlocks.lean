@@ -61,4 +61,104 @@ theorem eq_encode_of (xs out : List Byte) (m : Nat) (hx : xs.length = 3 * m)
   simp only [hp] at e1 e2
   rw [e1, e2]
 
+
+/-! ## Decode -/
+
+def qok (c : Byte) : Bool := (dec6 c).isSome
+def qval (c : Byte) : BitVec 6 := (dec6 c).getD 0
+
+def quadBytes (c0 c1 c2 c3 : Byte) : List Byte := bytesOf (qval c0 ++ qval c1 ++ qval c2 ++ qval c3)
+
+/-- Bytes of every full quad, with non-alphabet characters read as 0. -/
+def decodeBody : List Byte → List Byte
+  | c0 :: c1 :: c2 :: c3 :: r => quadBytes c0 c1 c2 c3 ++ decodeBody r
+  | _ => []
+
+theorem bind4 (o0 o1 o2 o3 : Option (BitVec 6)) :
+    (o0.bind fun s0 => o1.bind fun s1 => o2.bind fun s2 => o3.bind fun s3 =>
+      some (bytesOf (s0 ++ s1 ++ s2 ++ s3))) =
+    if o0.isSome && o1.isSome && o2.isSome && o3.isSome then
+      some (bytesOf (o0.getD 0 ++ o1.getD 0 ++ o2.getD 0 ++ o3.getD 0)) else none := by
+  cases o0 <;> cases o1 <;> cases o2 <;> cases o3 <;> simp
+
+theorem decodeQuad_eq (c0 c1 c2 c3 : Byte) :
+    decodeQuad c0 c1 c2 c3 =
+      if qok c0 && qok c1 && qok c2 && qok c3 then some (quadBytes c0 c1 c2 c3) else none := by
+  simp only [decodeQuad, quadBytes, qok, qval, Option.bind_eq_bind, pure]
+  exact bind4 _ _ _ _
+
+@[simp] theorem quadBytes_length (c0 c1 c2 c3 : Byte) : (quadBytes c0 c1 c2 c3).length = 3 := rfl
+
+theorem decodeBody_length : ∀ xs : List Byte, (decodeBody xs).length = xs.length / 4 * 3
+  | c0 :: c1 :: c2 :: c3 :: r => by
+      simp only [decodeBody, List.length_append, quadBytes_length, decodeBody_length r, List.length_cons]
+      omega
+  | [] | [_] | [_, _] | [_, _, _] => by simp [decodeBody]
+
+theorem decodeBody_append : ∀ a b : List Byte, a.length % 4 = 0 →
+    decodeBody (a ++ b) = decodeBody a ++ decodeBody b
+  | [], b, _ => by simp [decodeBody]
+  | c0 :: c1 :: c2 :: c3 :: r, b, h => by
+      simp only [List.cons_append, decodeBody, List.append_assoc]
+      rw [decodeBody_append r b (by simp at h; omega)]
+  | [_], _, h | [_, _], _, h | [_, _, _], _, h => by simp at h
+
+theorem decode_mod : ∀ xs : List Byte, xs.length % 4 ≠ 0 → decode xs = none
+  | c0 :: c1 :: c2 :: c3 :: x :: r, h => by
+      rw [decode_cons4 _ _ _ _ _ (List.cons_ne_nil _ _)]
+      have := decode_mod (x :: r) (by simp at h ⊢; omega)
+      simp [this]
+  | [], h | [_, _, _, _], h => by simp at h
+  | [_], _ | [_, _], _ | [_, _, _], _ => by simp [decode]
+
+theorem decode_split : ∀ body : List Byte, body.length % 4 = 0 → ∀ c0 c1 c2 c3 : Byte,
+    decode (body ++ [c0, c1, c2, c3]) =
+      if body.all qok then (decodeLast c0 c1 c2 c3).map (decodeBody body ++ ·) else none
+  | [], _, c0, c1, c2, c3 => by simp [decode, decodeBody]
+  | d0 :: d1 :: d2 :: d3 :: r, h, c0, c1, c2, c3 => by
+      simp only [List.cons_append]
+      rw [decode_cons4 _ _ _ _ _ (by simp), decode_split r (by simp at h; omega), decodeQuad_eq]
+      simp only [List.all_cons, decodeBody]
+      by_cases a : qok d0 = true <;> by_cases b : qok d1 = true <;> by_cases c : qok d2 = true <;>
+        by_cases d : qok d3 = true <;> by_cases e : r.all qok = true <;> simp [a, b, c, d, e]
+      rcases decodeLast c0 c1 c2 c3 with _ | l <;> simp
+  | [_], h, _, _, _, _ | [_, _], h, _, _, _, _ | [_, _, _], h, _, _, _, _ => by simp at h
+
+def dgrp (xs : List Byte) (i : Nat) : List Byte :=
+  quadBytes (xs.getD (4 * i) 0) (xs.getD (4 * i + 1) 0) (xs.getD (4 * i + 2) 0) (xs.getD (4 * i + 3) 0)
+
+theorem decodeBody_getElem : ∀ (xs : List Byte), xs.length % 4 = 0 →
+    ∀ i j (h : 3 * i + j < (decodeBody xs).length), j < 3 →
+      (decodeBody xs)[3 * i + j] = (dgrp xs i).getD j 0
+  | [], _, i, j, h, _ => by simp [decodeBody] at h
+  | c0 :: c1 :: c2 :: c3 :: r, hl, i, j, h, hj => by
+      simp only [decodeBody]
+      cases i with
+      | zero =>
+        simp only [Nat.mul_zero, Nat.zero_add] at h ⊢
+        rw [List.getElem_append_left (by simp; omega)]
+        simp only [dgrp, List.getD_eq_getElem?_getD]
+        rw [List.getElem?_eq_getElem (by simp; omega)]; simp
+      | succ i =>
+        have hr : r.length % 4 = 0 := by simp at hl; omega
+        rw [List.getElem_append_right (by simp; omega)]
+        have e : 3 * (i + 1) + j - (quadBytes c0 c1 c2 c3).length = 3 * i + j := by simp; omega
+        simp only [e]
+        rw [decodeBody_getElem r hr i j _ hj]
+        · simp only [dgrp]; congr 1 <;> simp [Nat.mul_succ, List.getD_cons_succ] <;> rfl
+  | [_], hl, _, _, _, _ | [_, _], hl, _, _, _, _ | [_, _, _], hl, _, _, _, _ => by simp at hl
+
+theorem eq_decodeBody_of (xs out : List Byte) (m : Nat) (hx : xs.length = 4 * m)
+    (ho : out.length = 3 * m)
+    (h : ∀ i < m, ∀ j < 3, ∀ (hp : 3 * i + j < out.length), out[3 * i + j] = (dgrp xs i).getD j 0) :
+    out = decodeBody xs := by
+  have hl : (decodeBody xs).length = 3 * m := by rw [decodeBody_length, hx]; omega
+  apply List.ext_getElem (by omega)
+  intro p h1 h2
+  have hp : 3 * (p / 3) + p % 3 = p := by omega
+  have e1 := h (p / 3) (by omega) (p % 3) (by omega) (by omega)
+  have e2 := decodeBody_getElem xs (by omega) (p / 3) (p % 3) (by omega) (by omega)
+  simp only [hp] at e1 e2
+  rw [e1, e2]
+
 end VB64
