@@ -11,6 +11,7 @@ const char *vb64_impl(void) { return "aarch64-neon"; }
 
 #elif defined(__x86_64__)
 #include <cpuid.h>
+#include <stdlib.h>
 size_t vb64_encode_ssse3(uint8_t *, const uint8_t *, size_t);
 ptrdiff_t vb64_decode_ssse3(uint8_t *, const uint8_t *, size_t);
 size_t vb64_encode_x64(uint8_t *, const uint8_t *, size_t);
@@ -24,7 +25,7 @@ static int have_ssse3(void) {
 
 static int use_ssse3 = -1;
 static int pick(void) {
-  if (use_ssse3 < 0) use_ssse3 = have_ssse3();
+  if (use_ssse3 < 0) use_ssse3 = have_ssse3() && !getenv("VB64_FORCE_SCALAR");
   return use_ssse3;
 }
 

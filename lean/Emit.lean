@@ -1,4 +1,5 @@
 import VB64.Arm.Code
+import VB64.X86.Code
 
 open VB64
 
@@ -16,3 +17,9 @@ def main (args : List String) : IO Unit := do
   IO.FS.writeFile s!"{dir}/aarch64.S" <|
     header "aarch64" ++ Arm.printFunction "vb64_encode_neon" Arm.encode ++ "\n" ++
     Arm.printFunction "vb64_decode_neon" Arm.decode ++ "\n" ++ footer
+  IO.FS.writeFile s!"{dir}/x86_64.S" <|
+    header "x86_64" ++ ".intel_syntax noprefix\n" ++
+    X86.printFunction "vb64_encode_ssse3" X86.encodeSsse3 ++ "\n" ++
+    X86.printFunction "vb64_decode_ssse3" X86.decodeSsse3 ++ "\n" ++
+    X86.printFunction "vb64_encode_x64" X86.encodeScalar ++ "\n" ++
+    X86.printFunction "vb64_decode_x64" X86.decodeScalar ++ "\n" ++ footer
