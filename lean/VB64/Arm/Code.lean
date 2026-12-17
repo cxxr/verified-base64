@@ -90,11 +90,11 @@ def decLane (c o t : Reg) : List Instr :=
     accumulate in bit 7 of v25. -/
 def decNeonBody : List Instr :=
   [ ld4 0 1 ] ++
-  decLane 0 4 8 ++ decLane 1 5 9 ++ decLane 2 6 10 ++ decLane 3 7 11 ++
-  [ shl 12 4 2, ushr 13 5 4, vorr 12 12 13,
-    shl 13 5 4, ushr 14 6 2, vorr 13 13 14,
-    shl 14 6 6, vorr 14 14 7,
-    st3 12 0,
+  decLane 0 4 26 ++ decLane 1 5 27 ++ decLane 2 6 28 ++ decLane 3 7 29 ++
+  [ shl 0 4 2, ushr 26 5 4, vorr 0 0 26,
+    shl 1 5 4, ushr 26 6 2, vorr 1 1 26,
+    shl 2 6 6, vorr 2 2 7,
+    st3 0 0,
     subi 2 2 64 ]
 
 /-- Classify the char in x5: x7 gets its sextet (or 0), x8 is all ones if it
