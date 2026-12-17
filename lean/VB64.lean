@@ -18,3 +18,7 @@ import VB64.X86.Lemmas
 import VB64.X86.Vec
 import VB64.X86.EncodeProof
 import VB64.X86.EncodeMain
+import VB64.X86.DecodeProof
+import VB64.X86.DecodeSse
+import VB64.X86.DecodeLast
+import VB64.X86.DecodeMain

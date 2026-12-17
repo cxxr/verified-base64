@@ -12,8 +12,8 @@ if the checked-in assembly differs from what Lean prints.
 | Property | AArch64 (`vb64_*_neon`) | x86-64 (`vb64_*_ssse3`, `vb64_*_x64`) |
 |---|---|---|
 | Spec: `decode (encode x) = some x`, `decode y = some x → encode x = y`, decode injective | `SpecProofs.lean` | (same spec) |
-| Functional correctness of encode | `encode_correct` | not yet (differentially tested) |
-| Functional correctness of decode | `decode_correct` | not yet (differentially tested) |
+| Functional correctness of encode | `encode_correct` | `encodeSsse3_correct`, `encodeScalar_correct` |
+| Functional correctness of decode | `decode_correct` | `decodeSsse3_correct`, `decodeScalar_correct` |
 | Constant time (no secret-dependent branches or addresses) | `encode_ct`, `decode_ct` | `encodeSsse3_ct`, `decodeSsse3_ct`, `encodeScalar_ct`, `decodeScalar_ct` |
 | Callee-saved registers preserved (AAPCS64 x18–x30 and all of v8–v15; SysV rbx, rbp, rsp, r12–r15) | `encode_abi`, `decode_abi` | `*_abi` |
 
@@ -29,6 +29,10 @@ returns `out.length` and `out` is a prefix of what it wrote. If the input is
 invalid (`none`), it returns −1. That covers bad length, bad characters,
 misplaced padding, and non-zero bits under padding.
 
+The x86-64 theorems (`lean/VB64/X86/EncodeMain.lean`, `DecodeMain.lean`) state
+the same properties for the SysV registers (`rdi` = dst, `rsi` = src, `rdx` = n,
+result in `rax`), for both the SSSE3 and the scalar functions.
+
 **Constant time** is noninterference over a trace of observations (branch
 outcomes and memory addresses): two runs that agree on the public registers
 (`dst`, `src`, `n`) produce identical traces, whatever the input bytes. Table
@@ -36,7 +40,7 @@ lookups are in-register (`tbl`/`tbx`, `pshufb`), never secret-indexed loads.
 The decoder's return value is computed branch-free in an epilogue after the
 last observation.
 
-`#print axioms decode_correct` reports only `propext`, `Classical.choice`,
+`#print axioms` on each of these theorems reports only `propext`, `Classical.choice`,
 `Quot.sound`, plus the `bv_decide` axioms described below. There is no `sorry`.
 
 ## Trusted computing base
@@ -69,6 +73,9 @@ lean/VB64/Arm/Safety.lean              constant time and ABI
 lean/VB64/Arm/Encode*.lean             encode correctness
 lean/VB64/Arm/Decode*.lean             decode correctness
 lean/VB64/X86/{Isa,Code,Safety}.lean   x86-64 model, SSSE3 and scalar functions, CT and ABI
+lean/VB64/X86/{Lemmas,Vec}.lean        x86-64 step lemmas and SSE lane functions
+lean/VB64/X86/Encode*.lean             x86-64 encode correctness
+lean/VB64/X86/Decode*.lean             x86-64 decode correctness
 lean/Emit.lean                         prints asm/aarch64.S and asm/x86_64.S
 include/vb64.h, src/dispatch.c         C API and runtime dispatch
 tests/, bench/                         differential tests and throughput benchmark
@@ -109,6 +116,5 @@ faster than the reference at every size measured.
 
 ## Future work
 
-- Functional correctness proofs for the x86-64 functions.
 - An AVX2 path, which Rosetta could not run on the development machine.
 - A faster small-input path.
