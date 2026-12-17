@@ -231,10 +231,10 @@ theorem avx_advance {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s
     rw [hm, di, im, ← hI.wlen, Mem.write_append]
     rw [hlen, hI.wlen]; have := hp.dst; have := hI.mod4; omega
   · intro hall
-    rw [Arm.all_take_add, Bool.and_eq_true] at hall
+    rw [VB64.all_take_add, Bool.and_eq_true] at hall
     rw [take_add_chunk, decodeBody_append _ _ (by simp; have := hI.mod4; omega), ← hI.wok hall.1,
       hok (by rw [hrd]; exact hall.2), hrd]
-  · rw [errOf_fold, Arm.all_take_add, ← hrd, Bool.and_eq_false_iff, ← ie, hS.err]
+  · rw [errOf_fold, VB64.all_take_add, ← hrd, Bool.and_eq_false_iff, ← ie, hS.err]
 
 theorem davx_consts {s₀ s : State} (h : DecInv s₀ 0 [] s) :
     DecInv s₀ 0 [] (foldSt (isa.runBlock decAvxConsts s)) ∧ DRegs (isa.runBlock decAvxConsts s) ∧

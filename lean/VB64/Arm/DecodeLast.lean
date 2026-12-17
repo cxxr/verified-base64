@@ -26,8 +26,6 @@ theorem ne_of_dec {a b : Reg} (h : (a == b) = false := by decide) : a ≠ b := b
 
 /-! ## Pad detection -/
 
-def padMask (c : Byte) : BitVec 64 := if c = padChar then BitVec.allOnes 64 else 0
-
 set_option maxRecDepth 100000 in
 theorem notPad_11 (s : State) (c : Byte) (h5 : s.x 5 = c.setWidth 64) :
     (isa.runBlock notPad s).x 11 = ~~~(padMask c) := by
@@ -109,18 +107,6 @@ theorem lastTail_mem (t : State) : (isa.runBlock lastTail t).mem =
     setX_x_ne _ _ (by decide : (17 : Reg) ≠ 9), setX_x_ne _ _ (by decide : (0 : Reg) ≠ 9),
     show t.x 0 + BitVec.ofNat 64 0 = t.x 0 by simp]
   rw [write3 _ _ _ _ _ (by simp) (by simp) (by simp)]
-
-/-- The final quad's outcome, as functions of its four chars. -/
-def lastP3 (c3 : Byte) : BitVec 64 := padMask c3
-def lastP2 (c2 c3 : Byte) : BitVec 64 := padMask c3 &&& padMask c2
-def lastM2 (c2 c3 : Byte) : BitVec 64 := (qval c2).setWidth 64 &&& ~~~(lastP2 c2 c3)
-def lastM3 (c3 : Byte) : BitVec 64 := (qval c3).setWidth 64 &&& ~~~(lastP3 c3)
-def lastGroup (c0 c1 c2 c3 : Byte) : BitVec 64 :=
-  (((((0 : BitVec 64) <<< 6 ||| (qval c0).setWidth 64) <<< 6 ||| (qval c1).setWidth 64) <<< 6 |||
-    lastM2 c2 c3) <<< 6) ||| lastM3 c3
-def lastErr (c0 c1 c2 c3 : Byte) : BitVec 64 :=
-  clsErr c0 ||| clsErr c1 ||| (clsErr c2 &&& ~~~(lastP2 c2 c3)) ||| (clsErr c3 &&& ~~~(lastP3 c3)) |||
-    ((qval c1).setWidth 64 &&& 15 &&& lastP2 c2 c3) ||| (lastM2 c2 c3 &&& 3 &&& lastP3 c3)
 
 structure LastStep (s s' : State) : Prop where
   mem : s'.mem = s.mem.write (s.x 0) (leBytes (lastGroup (chr s 0) (chr s 1) (chr s 2) (chr s 3) >>> 16) 1 ++
@@ -291,148 +277,5 @@ theorem last_step (s : State) : LastStep s (isa.runBlock decLast s) := by
       step_lsri, step_addi, setX_x_self, setX_x_ne _ _ (by decide : (0 : Reg) ≠ 9), qx 0 (by decide), q0]; rfl
   · rw [x_block 3 (is := lastTail) (by decide) u, qx 3 (by decide), q3]
   · rw [v_block (is := lastTail) (by decide) u, uv, qv]
-
-/-! ## The final quad against `decodeLast` -/
-
-def lastBytes (c0 c1 c2 c3 : Byte) : List Byte :=
-  leBytes (lastGroup c0 c1 c2 c3 >>> 16) 1 ++ leBytes (lastGroup c0 c1 c2 c3 >>> 8) 1 ++
-    leBytes (lastGroup c0 c1 c2 c3) 1
-
-theorem dec6_some {c : Byte} (h : qok c = true) : dec6 c = some (qval c) := by
-  simp only [qok, qval] at *; cases e : dec6 c <;> simp_all
-theorem dec6_none {c : Byte} (h : qok c = false) : dec6 c = none := by
-  simp only [qok] at h; cases e : dec6 c <;> simp_all
-theorem qok_pad : qok padChar = false := by simp [qok, dec6_pad]
-theorem clsErr_ok {c : Byte} (h : qok c = true) : clsErr c = 0 := by simp [clsErr, h]
-theorem clsErr_bad {c : Byte} (h : qok c = false) : clsErr c = BitVec.allOnes 64 := by simp [clsErr, h]
-
-def m2Of (c2 c3 : Byte) : BitVec 6 := if c3 = padChar ∧ c2 = padChar then 0 else qval c2
-def m3Of (c3 : Byte) : BitVec 6 := if c3 = padChar then 0 else qval c3
-
-theorem lastM2_eq (c2 c3 : Byte) : lastM2 c2 c3 = (m2Of c2 c3).setWidth 64 := by
-  unfold lastM2 lastP2 padMask m2Of
-  by_cases h3 : c3 = padChar <;> by_cases h2 : c2 = padChar <;> simp [h3, h2] <;> bv_decide
-theorem lastM3_eq (c3 : Byte) : lastM3 c3 = (m3Of c3).setWidth 64 := by
-  unfold lastM3 lastP3 padMask m3Of
-  by_cases h3 : c3 = padChar <;> simp [h3] <;> bv_decide
-
-theorem lastBytes_eq (c0 c1 c2 c3 : Byte) :
-    lastBytes c0 c1 c2 c3 = bytesOf (qval c0 ++ qval c1 ++ m2Of c2 c3 ++ m3Of c3) := by
-  have := pack_quad (qval c0) (qval c1) (m2Of c2 c3) (m3Of c3)
-  simp only at this
-  rw [← this, lastBytes, lastGroup, lastM2_eq, lastM3_eq]
-
-theorem low4 (v : BitVec 6) : (v.setWidth 64 &&& 15 = 0) ↔ v.extractLsb' 0 4 = 0 := by
-  constructor <;> intro h <;> bv_decide
-theorem low2 (v : BitVec 6) : (v.setWidth 64 &&& 3 = 0) ↔ v.extractLsb' 0 2 = 0 := by
-  constructor <;> intro h <;> bv_decide
-
-theorem or_eq_zero {a b : BitVec 64} : a ||| b = 0 ↔ a = 0 ∧ b = 0 := by
-  constructor
-  · intro h; constructor <;> bv_decide
-  · rintro ⟨rfl, rfl⟩; simp
-
-/-- Everything the final quad's code computes agrees with `decodeLast`. -/
-theorem last_spec (c0 c1 c2 c3 : Byte) :
-    (lastErr c0 c1 c2 c3 = 0 ↔ (decodeLast c0 c1 c2 c3).isSome) ∧
-    ∀ out, decodeLast c0 c1 c2 c3 = some out →
-      out <+: lastBytes c0 c1 c2 c3 ∧
-      BitVec.ofNat 64 out.length = 3 + lastP3 c3 + lastP2 c2 c3 := by
-  rw [lastBytes_eq]
-  by_cases h3 : c3 = padChar <;> by_cases h2 : c2 = padChar
-  · -- `xy==`
-    subst h3 h2
-    have hm2 : m2Of padChar padChar = 0 := by simp [m2Of]
-    have hm3 : m3Of padChar = 0 := by simp [m3Of]
-    simp only [lastErr, lastP2, lastP3, lastM2, padMask, if_true, decodeLast, clsErr_bad qok_pad, hm2, hm3,
-      BitVec.and_allOnes, BitVec.not_allOnes, BitVec.and_zero, BitVec.or_zero, Option.bind_eq_bind]
-    cases q0 : qok c0 <;> cases q1 : qok c1 <;>
-      simp only [clsErr_ok, clsErr_bad, q0, q1, dec6_some, dec6_none, Option.bind_none, Option.bind_some,
-        Option.isSome_none, BitVec.zero_or]
-    · refine ⟨?_, fun out h => by cases h⟩
-      simp only [Bool.false_eq_true, iff_false]; bv_decide
-    · refine ⟨?_, fun out h => by cases h⟩
-      simp only [Bool.false_eq_true, iff_false]; bv_decide
-    · refine ⟨?_, fun out h => by cases h⟩
-      simp only [Bool.false_eq_true, iff_false]; bv_decide
-    · by_cases hz : (qval c1).extractLsb' 0 4 = 0
-      · have hl := (low4 (qval c1)).mpr hz
-        simp only [hz, if_true, pure, Option.isSome_some, iff_true, Option.some.injEq]
-        refine ⟨by bv_decide, ?_⟩
-        rintro out rfl
-        exact ⟨List.take_prefix _ _, by simp [bytesOf] <;> decide⟩
-      · simp only [hz, if_false, Option.isSome_none, Bool.false_eq_true, iff_false]
-        refine ⟨fun h => hz ((low4 _).mp (by bv_decide)), fun out h => by cases h⟩
-  · -- `xyz=`
-    subst h3
-    have hp2 : lastP2 c2 padChar = 0 := by simp [lastP2, padMask, h2]
-    have hm2 : m2Of c2 padChar = qval c2 := by simp [m2Of, h2]
-    have hm3 : m3Of padChar = 0 := by simp [m3Of]
-    simp only [lastErr, lastP3, hp2, lastM2, padMask, if_true, decodeLast, h2, if_false, clsErr_bad qok_pad,
-      hm2, hm3, BitVec.and_allOnes, BitVec.not_allOnes, BitVec.not_zero, BitVec.and_zero, BitVec.or_zero,
-      Option.bind_eq_bind]
-    cases q0 : qok c0 <;> cases q1 : qok c1 <;> cases q2 : qok c2 <;>
-      simp only [clsErr_ok, clsErr_bad, q0, q1, q2, dec6_some, dec6_none, Option.bind_none, Option.bind_some,
-        Option.isSome_none, BitVec.zero_or]
-    · refine ⟨?_, fun out h => by cases h⟩
-      simp only [Bool.false_eq_true, iff_false]; bv_decide
-    · refine ⟨?_, fun out h => by cases h⟩
-      simp only [Bool.false_eq_true, iff_false]; bv_decide
-    · refine ⟨?_, fun out h => by cases h⟩
-      simp only [Bool.false_eq_true, iff_false]; bv_decide
-    · refine ⟨?_, fun out h => by cases h⟩
-      simp only [Bool.false_eq_true, iff_false]; bv_decide
-    · refine ⟨?_, fun out h => by cases h⟩
-      simp only [Bool.false_eq_true, iff_false]; bv_decide
-    · refine ⟨?_, fun out h => by cases h⟩
-      simp only [Bool.false_eq_true, iff_false]; bv_decide
-    · refine ⟨?_, fun out h => by cases h⟩
-      simp only [Bool.false_eq_true, iff_false]; bv_decide
-    · by_cases hz : (qval c2).extractLsb' 0 2 = 0
-      · have hl := (low2 (qval c2)).mpr hz
-        simp only [hz, if_true, pure, Option.isSome_some, iff_true, Option.some.injEq]
-        refine ⟨by bv_decide, ?_⟩
-        rintro out rfl
-        exact ⟨List.take_prefix _ _, by simp [bytesOf] <;> decide⟩
-      · simp only [hz, if_false, Option.isSome_none, Bool.false_eq_true, iff_false]
-        refine ⟨fun h => hz ((low2 _).mp (by bv_decide)), fun out h => by cases h⟩
-  · -- `xy=z`
-    subst h2
-    have hp2 : lastP2 padChar c3 = 0 := by simp [lastP2, padMask, h3]
-    have hp3 : lastP3 c3 = 0 := by simp [lastP3, padMask, h3]
-    simp only [lastErr, hp3, hp2, decodeLast, h3, if_false, decodeQuad_eq, qok_pad, Bool.and_false,
-      Bool.false_and, clsErr_bad qok_pad, BitVec.not_zero, BitVec.and_allOnes, Option.isSome_none,
-      Bool.false_eq_true, iff_false]
-    exact ⟨by bv_decide, fun out h => by cases h⟩
-  · -- `xyzw`
-    have hp2 : lastP2 c2 c3 = 0 := by simp [lastP2, padMask, h3]
-    have hp3 : lastP3 c3 = 0 := by simp [lastP3, padMask, h3]
-    have hm2 : m2Of c2 c3 = qval c2 := by simp [m2Of, h3]
-    have hm3 : m3Of c3 = qval c3 := by simp [m3Of, h3]
-    simp only [lastErr, hp3, hp2, decodeLast, h3, if_false, decodeQuad_eq, hm2, hm3, BitVec.not_zero,
-      BitVec.and_allOnes, BitVec.and_zero, BitVec.or_zero]
-    cases q0 : qok c0 <;> cases q1 : qok c1 <;> cases q2 : qok c2 <;> cases q3 : qok c3 <;>
-      simp only [clsErr_ok, clsErr_bad, q0, q1, q2, q3, Bool.and_true, Bool.and_false, Bool.false_and,
-        if_true, if_false, Option.isSome_none, Option.isSome_some, Bool.false_eq_true, iff_false, iff_true,
-        BitVec.zero_or, BitVec.or_zero]
-    · exact ⟨by bv_decide, fun out h => by cases h⟩
-    · exact ⟨by bv_decide, fun out h => by cases h⟩
-    · exact ⟨by bv_decide, fun out h => by cases h⟩
-    · exact ⟨by bv_decide, fun out h => by cases h⟩
-    · exact ⟨by bv_decide, fun out h => by cases h⟩
-    · exact ⟨by bv_decide, fun out h => by cases h⟩
-    · exact ⟨by bv_decide, fun out h => by cases h⟩
-    · exact ⟨by bv_decide, fun out h => by cases h⟩
-    · exact ⟨by bv_decide, fun out h => by cases h⟩
-    · exact ⟨by bv_decide, fun out h => by cases h⟩
-    · exact ⟨by bv_decide, fun out h => by cases h⟩
-    · exact ⟨by bv_decide, fun out h => by cases h⟩
-    · exact ⟨by bv_decide, fun out h => by cases h⟩
-    · exact ⟨by bv_decide, fun out h => by cases h⟩
-    · exact ⟨by bv_decide, fun out h => by cases h⟩
-    · refine ⟨by bv_decide, ?_⟩
-      rintro out h
-      simp only [Option.some.injEq] at h; subst h
-      exact ⟨List.prefix_refl _, by simp⟩
 
 end VB64.Arm

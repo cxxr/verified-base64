@@ -65,11 +65,11 @@ theorem scalar_advance {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPr
   · rw [hS.mem, hI.di, hI.mem, ← hI.wlen, Mem.write_append]
     simp [hI.wlen]; have := hp.dst; have := hI.mod4; omega
   · intro hall
-    rw [Arm.all_take_add, Bool.and_eq_true] at hall
+    rw [VB64.all_take_add, Bool.and_eq_true] at hall
     rw [take_add_chunk, decodeBody_append _ _ (by simp; have := hI.mod4; omega), ← hI.wok hall.1, ← hrd]
     simp [VB64.decodeBody]
   · unfold errD
-    rw [Arm.all_take_add, ← hrd, Bool.and_eq_false_iff, ← hI.err, hS.err]
+    rw [VB64.all_take_add, ← hrd, Bool.and_eq_false_iff, ← hI.err, hS.err]
     simp only [errD, List.all_cons, List.all_nil, Bool.and_true, Bool.and_assoc]
 
 theorem sse_advance {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s₀) (hI : DecInv errS s₀ j W s)
@@ -89,12 +89,12 @@ theorem sse_advance {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s
   · rw [hm, hI.di, hI.mem, ← hI.wlen, Mem.write_append]
     rw [hlen, hI.wlen]; have := hp.dst; have := hI.mod4; omega
   · intro hall
-    rw [Arm.all_take_add, Bool.and_eq_true] at hall
+    rw [VB64.all_take_add, Bool.and_eq_true] at hall
     rw [take_add_chunk, decodeBody_append _ _ (by simp; have := hI.mod4; omega), ← hI.wok hall.1,
       hok (by rw [hrd]; exact hall.2), hrd]
   · have he : errS s' ↔ errS s ∨ (s.mem.read (s.r esi) 16).all qok = false := by
       unfold errS; rw [hS.err, hS.r edx (by decide)]; exact or_assoc.symm
-    rw [Arm.all_take_add, ← hrd, Bool.and_eq_false_iff, ← hI.err, he]
+    rw [VB64.all_take_add, ← hrd, Bool.and_eq_false_iff, ← hI.err, he]
 
 /-! ## Finishing -/
 
@@ -106,8 +106,8 @@ def FinalPre (s₀ s : State) : Prop :=
     | none => s.r edx ≠ 0
 
 structure DLastStep (s s' : State) : Prop where
-  mem : s'.mem = s.mem.write (s.r edi) (Arm.lastBytes (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3))
-  err : s'.r edx ≠ 0 ↔ s.r edx ≠ 0 ∨ Arm.lastErr (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3) ≠ 0
+  mem : s'.mem = s.mem.write (s.r edi) (VB64.lastBytes (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3))
+  err : s'.r edx ≠ 0 ↔ s.r edx ≠ 0 ∨ VB64.lastErr (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3) ≠ 0
   di : s'.r edi = s.r edi + BitVec.ofNat 32 3
   bx : s'.r ebx = np3 (dchr s 3) + np23 (dchr s 2) (dchr s 3) + 2
   sp : s'.r esp = s.r esp
@@ -138,11 +138,11 @@ theorem last_finish {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s
   have hdec := decode_split ((dinp s₀).take j) (by simp; have := hI.mod4; omega)
     (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3)
   rw [← hsplit] at hdec
-  have hspec := Arm.last_spec (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3)
-  refine ⟨W ++ Arm.lastBytes (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3), ?_, ?_, ?_, ?_⟩
-  · rw [List.length_append, hI.wlen, Arm.lastBytes_eq]; simp [bytesOf]; have := hI.mod4; omega
+  have hspec := VB64.last_spec (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3)
+  refine ⟨W ++ VB64.lastBytes (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3), ?_, ?_, ?_, ?_⟩
+  · rw [List.length_append, hI.wlen, VB64.lastBytes_eq]; simp [bytesOf]; have := hI.mod4; omega
   · rw [hL.mem, hI.di, hI.mem, ← hI.wlen, Mem.write_append]
-    simp [Arm.lastBytes, hI.wlen]; have := hp.dst; have := hI.mod4; omega
+    simp [VB64.lastBytes, hI.wlen]; have := hp.dst; have := hI.mod4; omega
   · rw [hL.sp, hI.sp]
   · rw [hdec]
     cases hall : ((dinp s₀).take j).all qok
@@ -158,10 +158,10 @@ theorem last_finish {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s
         intro h0; have := hspec.1.mp h0; simp [hl] at this
       | some o =>
         simp only [Option.map_some]
-        have h0 : Arm.lastErr (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3) = 0 := hspec.1.mpr (by simp [hl])
+        have h0 : VB64.lastErr (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3) = 0 := hspec.1.mpr (by simp [hl])
         obtain ⟨hpre, hlen⟩ := hspec.2 o hl
         have hol : o.length ≤ 3 := by
-          have := hpre.length_le; rw [Arm.lastBytes_eq] at this; simpa [bytesOf] using this
+          have := hpre.length_le; rw [VB64.lastBytes_eq] at this; simpa [bytesOf] using this
         refine ⟨?_, ?_, ?_⟩
         · rw [hW, List.prefix_append_right_inj]; exact hpre
         · exact Classical.byContradiction fun h => by

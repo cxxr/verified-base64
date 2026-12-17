@@ -62,10 +62,10 @@ theorem scalar_advance {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPr
   · rw [hS.mem, hI.di, hI.mem, ← hI.wlen, Mem.write_append]
     simp [hI.wlen]; have := hp.dst; have := hI.mod4; omega
   · intro hall
-    rw [Arm.all_take_add, Bool.and_eq_true] at hall
+    rw [VB64.all_take_add, Bool.and_eq_true] at hall
     rw [take_add_chunk, decodeBody_append _ _ (by simp; have := hI.mod4; omega), ← hI.wok hall.1, ← hrd]
     simp [VB64.decodeBody]
-  · rw [Arm.all_take_add, ← hrd, Bool.and_eq_false_iff, ← hI.err, hS.err]
+  · rw [VB64.all_take_add, ← hrd, Bool.and_eq_false_iff, ← hI.err, hS.err]
     simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_assoc]
 
 theorem sse_advance {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s₀) (hI : DecInv s₀ j W s)
@@ -85,10 +85,10 @@ theorem sse_advance {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s
   · rw [hm, hI.di, hI.mem, ← hI.wlen, Mem.write_append]
     rw [hlen, hI.wlen]; have := hp.dst; have := hI.mod4; omega
   · intro hall
-    rw [Arm.all_take_add, Bool.and_eq_true] at hall
+    rw [VB64.all_take_add, Bool.and_eq_true] at hall
     rw [take_add_chunk, decodeBody_append _ _ (by simp; have := hI.mod4; omega), ← hI.wok hall.1,
       hok (by rw [hrd]; exact hall.2), hrd]
-  · rw [Arm.all_take_add, ← hrd, Bool.and_eq_false_iff, ← hI.err, hS.err]
+  · rw [VB64.all_take_add, ← hrd, Bool.and_eq_false_iff, ← hI.err, hS.err]
 
 /-! ## Finishing -/
 
@@ -110,11 +110,11 @@ theorem last_finish {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s
   have hdec := decode_split ((dinp s₀).take j) (by simp; have := hI.mod4; omega)
     (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3)
   rw [← hsplit] at hdec
-  have hspec := Arm.last_spec (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3)
-  refine ⟨W ++ Arm.lastBytes (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3), ?_, ?_, ?_, ?_⟩
-  · rw [List.length_append, hI.wlen, Arm.lastBytes_eq]; simp [bytesOf]; have := hI.mod4; omega
+  have hspec := VB64.last_spec (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3)
+  refine ⟨W ++ VB64.lastBytes (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3), ?_, ?_, ?_, ?_⟩
+  · rw [List.length_append, hI.wlen, VB64.lastBytes_eq]; simp [bytesOf]; have := hI.mod4; omega
   · rw [hL.mem, hI.di, hI.mem, ← hI.wlen, Mem.write_append]
-    simp [Arm.lastBytes, hI.wlen]; have := hp.dst; have := hI.mod4; omega
+    simp [VB64.lastBytes, hI.wlen]; have := hp.dst; have := hI.mod4; omega
   · rw [hL.d8, hI.d8]
   · rw [hdec]
     cases hall : ((dinp s₀).take j).all qok
@@ -130,7 +130,7 @@ theorem last_finish {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s
         intro h0; have := hspec.1.mp h0; simp [hl] at this
       | some o =>
         simp only [Option.map_some]
-        have h0 : Arm.lastErr (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3) = 0 := hspec.1.mpr (by simp [hl])
+        have h0 : VB64.lastErr (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3) = 0 := hspec.1.mpr (by simp [hl])
         obtain ⟨hpre, hlen⟩ := hspec.2 o hl
         refine ⟨?_, fun h => ?_, ?_⟩
         · rw [hW, List.prefix_append_right_inj]; exact hpre
@@ -140,7 +140,7 @@ theorem last_finish {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s
         · rw [hL.di, hL.d8, hL.d9, hI.di, hI.d8, List.length_append, decodeBody_length,
             List.length_take, Nat.min_eq_left (by simp; omega), ← ofNat_add_ofNat, hlen]
           generalize BitVec.ofNat 64 (j / 4 * 3) = a
-          generalize Arm.lastP3 (dchr s 3) = p; generalize Arm.lastP2 (dchr s 2) (dchr s 3) = q
+          generalize VB64.lastP3 (dchr s 3) = p; generalize VB64.lastP2 (dchr s 2) (dchr s 3) = q
           generalize s₀.r rdi = d
           bv_decide
 

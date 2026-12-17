@@ -1,5 +1,5 @@
 import VB64.X86.EncodeMain
-import VB64.Arm.DecodeMain
+import VB64.DecodeShared
 import VB64.X86.Vec
 
 /-! # x86-64 decode: the scalar character classifier and the 4-char scalar block -/
@@ -83,7 +83,7 @@ theorem grp_bytes (b0 b1 b2 b3 : Bool) (q0 q1 q2 q3 : BitVec 6) :
     let g := dstep (dstep (dstep (dstep 0 (cwOf b0 q0)) (cwOf b1 q1)) (cwOf b2 q2)) (cwOf b3 q3)
     [(g >>> 16).extractLsb' 0 8, (g >>> 8).extractLsb' 0 8, g.extractLsb' 0 8] =
       bytesOf (qOf b0 q0 ++ qOf b1 q1 ++ qOf b2 q2 ++ qOf b3 q3) := by
-  have := Arm.pack_quad (qOf b0 q0) (qOf b1 q1) (qOf b2 q2) (qOf b3 q3)
+  have := VB64.pack_quad (qOf b0 q0) (qOf b1 q1) (qOf b2 q2) (qOf b3 q3)
   simp only at this ⊢
   rw [← this]
   simp only [leBytes, List.ofFn_succ, List.ofFn_zero, List.cons_append, List.nil_append, List.cons.injEq, and_true]

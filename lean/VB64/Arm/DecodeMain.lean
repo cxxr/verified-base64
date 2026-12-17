@@ -105,10 +105,6 @@ theorem all_read_iff (m : Mem) (a : BitVec 64) :
     have := h ⟨p / 4, by omega⟩ (p % 4) (by omega)
     rwa [show 4 * (p / 4) + p % 4 = p by omega] at this
 
-theorem all_take_add (l : List Byte) (j c : Nat) :
-    (l.take (j + c)).all qok = ((l.take j).all qok && ((l.drop j).take c).all qok) := by
-  rw [take_add_chunk, List.all_append]
-
 theorem exists_lt4 (P : Nat → Prop) : (∃ k, ¬(k < 4 → P k)) ↔ (¬P 0 ∨ ¬P 1 ∨ ¬P 2 ∨ ¬P 3) := by
   constructor
   · rintro ⟨k, hk⟩

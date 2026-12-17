@@ -9,13 +9,13 @@ if the checked-in assembly differs from what Lean prints.
 
 ## What is proven
 
-| Property | AArch64 (`vb64_*_neon`, `vb64_*_neon_dit`) | x86-64 (`vb64_*_avx2`, `vb64_*_ssse3`, `vb64_*_x64`) | ARMv7-A (`vb64_*_armv7_neon`) |
-|---|---|---|---|
-| Spec: `decode (encode x) = some x`, `decode y = some x → encode x = y`, decode injective | `SpecProofs.lean` | (same spec) | (same spec) |
-| Functional correctness of encode | `encode_correct`, `encodeDit_correct` | `encodeAvx2_correct`, `encodeSsse3_correct`, `encodeScalar_correct` | `encodeArmv7_correct` |
-| Functional correctness of decode | `decode_correct`, `decodeDit_correct` | `decodeAvx2_correct`, `decodeSsse3_correct`, `decodeScalar_correct` | `decodeArmv7_correct` |
-| Constant time (no secret-dependent branches or addresses) | `encode_ct`, `decode_ct`, `encodeDit_ct`, `decodeDit_ct` | `encodeAvx2_ct`, `decodeAvx2_ct`, `encodeSsse3_ct`, `decodeSsse3_ct`, `encodeScalar_ct`, `decodeScalar_ct` | `encodeArmv7_ct`, `decodeArmv7_ct` |
-| Callee-saved registers preserved (AAPCS64 x18–x30 and all of v8–v15; SysV rbx, rbp, rsp, r12–r15) | `encode_abi`, `decode_abi`, `encodeDit_abi`, `decodeDit_abi` | `*_abi` | `encodeArmv7_abi`, `decodeArmv7_abi` (AAPCS r4–r11, sp, lr, d8–d15) |
+| Property | AArch64 (`vb64_*_neon`, `vb64_*_neon_dit`) | x86-64 (`vb64_*_avx2`, `vb64_*_ssse3`, `vb64_*_x64`) | ARMv7-A (`vb64_*_armv7_neon`) | i686 (`vb64_*_i686_ssse3`, `vb64_*_i686`) |
+|---|---|---|---|---|
+| Spec: `decode (encode x) = some x`, `decode y = some x → encode x = y`, decode injective | `SpecProofs.lean` | (same spec) | (same spec) | (same spec) |
+| Functional correctness of encode | `encode_correct`, `encodeDit_correct` | `encodeAvx2_correct`, `encodeSsse3_correct`, `encodeScalar_correct` | `encodeArmv7_correct` | `encodeSsse3_correct`, `encodeScalar_correct` (`X86_32/EncodeMain.lean`) |
+| Functional correctness of decode | `decode_correct`, `decodeDit_correct` | `decodeAvx2_correct`, `decodeSsse3_correct`, `decodeScalar_correct` | `decodeArmv7_correct` | `decodeSsse3_correct`, `decodeScalar_correct` (`X86_32/DecodeMain.lean`) |
+| Constant time (no secret-dependent branches or addresses) | `encode_ct`, `decode_ct`, `encodeDit_ct`, `decodeDit_ct` | `encodeAvx2_ct`, `decodeAvx2_ct`, `encodeSsse3_ct`, `decodeSsse3_ct`, `encodeScalar_ct`, `decodeScalar_ct` | `encodeArmv7_ct`, `decodeArmv7_ct` | `encodeSsse3_ct`, `decodeSsse3_ct`, `encodeScalar_ct`, `decodeScalar_ct` (`X86_32/Safety.lean`) |
+| Callee-saved registers preserved (AAPCS64 x18–x30 and all of v8–v15; SysV rbx, rbp, rsp, r12–r15) | `encode_abi`, `decode_abi`, `encodeDit_abi`, `decodeDit_abi` | `*_abi` | `encodeArmv7_abi`, `decodeArmv7_abi` (AAPCS r4–r11, sp, lr, d8–d15) | `*_abi` (`X86_32/Abi.lean`: ebx, esi, edi, ebp, esp restored) |
 
 **`encode_correct`** (`lean/VB64/Arm/EncodeMain.lean`): if the source and
 destination do not wrap the address space and do not overlap, the encoder
@@ -63,21 +63,10 @@ return is `bx lr`). The functions write only r0–r3, r12, d0–d7 and d16–d31
 use no stack. NEON is assumed: `src/dispatch.c` does not check for it on
 32-bit Arm.
 
-### i686
-
-The 32-bit functions `vb64_encode_i686_ssse3`, `vb64_decode_i686_ssse3`,
-`vb64_encode_i686` and `vb64_decode_i686` (`lean/VB64/X86_32/`) take
-`dst, src, n` on the stack (cdecl / System V i386) and return in `eax`. The
-same properties are proven:
-
-| Property | i686 |
-|---|---|
-| Functional correctness of encode | `encodeSsse3_correct`, `encodeScalar_correct` (`X86_32/EncodeMain.lean`) |
-| Functional correctness of decode | `decodeSsse3_correct`, `decodeScalar_correct` (`X86_32/DecodeMain.lean`) |
-| Constant time | `encodeSsse3_ct`, `decodeSsse3_ct`, `encodeScalar_ct`, `decodeScalar_ct` (`X86_32/Safety.lean`) |
-| ebx, esi, edi, ebp, esp restored | `*_abi` (`X86_32/Abi.lean`) |
-
-These functions save the callee-saved registers on the stack and pop them
+The i686 theorems (`lean/VB64/X86_32/`, namespace `VB64.X86_32`) are about
+`vb64_encode_i686_ssse3`, `vb64_decode_i686_ssse3`, `vb64_encode_i686` and
+`vb64_decode_i686`, which take `dst, src, n` on the stack (cdecl / System V
+i386) and return in `eax`. These functions save the callee-saved registers on the stack and pop them
 back, so the theorems differ from the x86-64 ones in three ways. The
 correctness theorems also require that neither buffer overlaps the
 function's stack frame `[esp − F, esp + 16)`, where F is 160 bytes for SSSE3
@@ -132,6 +121,7 @@ modeled).
 ```
 lean/VB64/Spec.lean, SpecProofs.lean   spec and round-trip theorems
 lean/VB64/SpecBlocks.lean              index-wise spec lemmas used by the code proofs
+lean/VB64/DecodeShared.lean            ISA-independent decode lemmas (sextet packing, the final quad)
 lean/VB64/Machine.lean                 programs, trace semantics, proof rules, CT noninterference
 lean/VB64/Arm/{Isa,Code}.lean          AArch64 model and the two NEON functions
 lean/VB64/Arm/Safety.lean              constant time and ABI
@@ -175,7 +165,7 @@ make test ARCH=i686            # i686-linux-gnu-gcc; runs under qemu-i386 unless
 VB64_FORCE_SCALAR=1 qemu-i386 -L /usr/i686-linux-gnu build/i686/test
 make bench
 make shared        # build/<arch>/libvb64.{so,dylib}, for ctypes, Java FFM, etc.
-make go-test       # Go wrapper tests against encoding/base64; also ARCH=x86_64
+make go-test       # Go wrapper tests against encoding/base64; also ARCH=x86_64, armv7, i686 (under qemu)
 make py-test       # Python extension tests against base64/binascii; PYTHON=... to pick an interpreter
 ```
 
@@ -186,7 +176,7 @@ and every final-quad character combination.
 ## Go
 
 The `go/` package links the static library through cgo, so run `make` (or
-`make ARCH=x86_64` for amd64) before `go build`. It exposes `Encode`,
+`make ARCH=x86_64` for amd64, `ARCH=armv7` for arm, `ARCH=i686` for 386) before `go build`. It exposes `Encode`,
 `EncodeToString`, `Decode`, `DecodeString` and `Impl`. The decoder is strict:
 unlike `encoding/base64` it rejects `\r` and `\n`, and it agrees with
 `base64.StdEncoding.Strict()` on everything else. The wrapper is trusted, not

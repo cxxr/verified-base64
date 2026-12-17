@@ -9,6 +9,7 @@ import VB64.Arm.Safety
 import VB64.X86.Safety
 import VB64.SpecBlocks
 import VB64.MemLemmas
+import VB64.DecodeShared
 import VB64.Arm.EncodeProof
 import VB64.Arm.EncodeMain
 import VB64.Arm.DecodeProof

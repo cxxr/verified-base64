@@ -2,13 +2,16 @@
 //
 // Only the assembly routines are proven; this wrapper and the C dispatch are
 // trusted, so they stay minimal. Build the static library first with `make`
-// from the repository root (`make ARCH=x86_64` for amd64).
+// from the repository root (`make ARCH=x86_64` for amd64, `ARCH=armv7` for
+// arm, `ARCH=i686` for 386).
 package vb64
 
 /*
 #cgo CFLAGS: -I${SRCDIR}/../include
 #cgo arm64 LDFLAGS: ${SRCDIR}/../build/aarch64/libvb64.a
 #cgo amd64 LDFLAGS: ${SRCDIR}/../build/x86_64/libvb64.a
+#cgo arm LDFLAGS: ${SRCDIR}/../build/armv7/libvb64.a
+#cgo 386 LDFLAGS: ${SRCDIR}/../build/i686/libvb64.a
 #include "vb64.h"
 */
 import "C"

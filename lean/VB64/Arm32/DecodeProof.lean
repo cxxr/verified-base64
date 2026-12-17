@@ -1,5 +1,5 @@
 import VB64.Arm32.EncodeMain
-import VB64.Arm.DecodeMain
+import VB64.DecodeShared
 
 /-! # ARMv7 decode: block lemmas -/
 
@@ -32,7 +32,7 @@ def quadOut (c0 c1 c2 c3 : Byte) : List Byte :=
 theorem quadOut_ok (c0 c1 c2 c3 : Byte) (h0 : qok c0 = true) (h1 : qok c1 = true) (h2 : qok c2 = true)
     (h3 : qok c3 = true) : quadOut c0 c1 c2 c3 = quadBytes c0 c1 c2 c3 := by
   rw [quadOut, laneVal_ok _ h0, laneVal_ok _ h1, laneVal_ok _ h2, laneVal_ok _ h3,
-    Arm.pack0 _ _ _ (qval c3), Arm.pack1 (qval c0), Arm.pack2 (qval c0) (qval c1)]
+    VB64.pack0 _ _ _ (qval c3), VB64.pack1 (qval c0), VB64.pack2 (qval c0) (qval c1)]
   rfl
 
 /-! ## Raw block effects -/

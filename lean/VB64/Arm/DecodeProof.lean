@@ -1,4 +1,5 @@
 import VB64.Arm.EncodeMain
+import VB64.DecodeShared
 
 /-! # AArch64 decode: block lemmas -/
 
@@ -22,16 +23,6 @@ theorem laneVal_def (c : Byte) : laneVal c =
 theorem laneVal_ok : ∀ c : Byte, qok c = true → laneVal c = (qval c).setWidth 8 := by decide
 
 theorem laneVal_msb : ∀ c : Byte, (laneVal c ||| c).msb = !qok c := by decide
-
-theorem pack0 (a b c d : BitVec 6) :
-    ((a.setWidth 8 <<< 2) ||| (b.setWidth 8 >>> 4)) = (bytesOf (a ++ b ++ c ++ d)).getD 0 0 := by
-  simp only [bytesOf, List.getD_cons_zero]; bv_decide
-theorem pack1 (a b c d : BitVec 6) :
-    ((b.setWidth 8 <<< 4) ||| (c.setWidth 8 >>> 2)) = (bytesOf (a ++ b ++ c ++ d)).getD 1 0 := by
-  simp only [bytesOf, List.getD_cons_succ, List.getD_cons_zero]; bv_decide
-theorem pack2 (a b c d : BitVec 6) :
-    ((c.setWidth 8 <<< 6) ||| d.setWidth 8) = (bytesOf (a ++ b ++ c ++ d)).getD 2 0 := by
-  simp only [bytesOf, List.getD_cons_succ, List.getD_cons_zero]; bv_decide
 
 structure DecRegs (s : State) : Prop where
   l0 : s.v 16 = loT 0
@@ -185,8 +176,6 @@ theorem decNeon_x (s : State) :
   simp [State.setX]
 @[simp] theorem setX_mem (s : State) (d : Reg) (val) : (s.setX d val).mem = s.mem := rfl
 
-def clsErr (c : Byte) : BitVec 64 := if qok c then 0 else BitVec.allOnes 64
-
 set_option maxRecDepth 100000 in
 theorem classify_7 (s : State) (c : Byte) (h5 : s.x 5 = c.setWidth 64) :
     (isa.runBlock decClassify s).x 7 = (qval c).setWidth 64 := by
@@ -276,14 +265,6 @@ theorem decChar_step (s : State) (k : Nat) : CharStep (chr s k) s (isa.runBlock 
     rcases h with h | h | h | h | h | h <;> simp [h]
   · rw [mem_block (is := accChar) (by decide) s1, hm]
   · rw [v_block (is := accChar) (by decide) s1, hv]
-
-theorem pack_quad (a b c d : BitVec 6) :
-    let g := ((((((0 : BitVec 64) <<< 6 ||| a.setWidth 64) <<< 6) ||| b.setWidth 64) <<< 6 |||
-      c.setWidth 64) <<< 6) ||| d.setWidth 64
-    leBytes (g >>> 16) 1 ++ leBytes (g >>> 8) 1 ++ leBytes g 1 = bytesOf (a ++ b ++ c ++ d) := by
-  simp only [leBytes, List.ofFn_succ, List.ofFn_zero, bytesOf, List.cons_append, List.nil_append,
-    List.cons.injEq, and_true]
-  refine ⟨?_, ?_, ?_⟩ <;> bv_decide
 
 @[simp] theorem leBytes_length {w : Nat} (v : BitVec w) (n : Nat) : (leBytes v n).length = n := by
   simp [leBytes]

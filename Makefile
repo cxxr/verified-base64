@@ -55,8 +55,13 @@ test: $(BUILD)/test
 	$(RUN) $(BUILD)/test
 bench: $(BUILD)/bench
 	$(RUN) $(BUILD)/bench
+GOARCH_x86_64 := amd64
+GOARCH_aarch64 := arm64
+GOARCH_armv7 := arm
+GOARCH_i686 := 386
 go-test: $(BUILD)/libvb64.a
-	cd go && CGO_ENABLED=1 GOARCH=$(if $(filter x86_64,$(ARCH)),amd64,arm64) CC="$(CC) $(TARGET)" go test ./...
+	cd go && CGO_ENABLED=1 GOARCH=$(GOARCH_$(ARCH)) GOARM=7 CC="$(CC) $(TARGET)" \
+	  go test -count=1 $(if $(RUN),-exec "$(RUN)") ./...
 
 # Builds the CPython extension in place (no setuptools needed) and runs its tests.
 PYTHON ?= python3

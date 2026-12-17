@@ -198,7 +198,7 @@ theorem cwOf_qOf (b : Bool) (q : BitVec 6) : cwOf b (qOf b q) = cwOf b q := by
   cases b <;> simp [cwOf, qOf]
 
 theorem pad_ok (c : Byte) : decide (c = padChar) = true → qok c = false := by
-  intro h; simp at h; subst h; exact Arm.qok_pad
+  intro h; simp at h; subst h; exact VB64.qok_pad
 
 set_option maxHeartbeats 4000000 in
 theorem last_bytes_bits (b0 b1 b2 b3 p2 p3 : Bool) (q0 q1 q2 q3 : BitVec 6)
@@ -217,9 +217,9 @@ theorem last_bytes_bits (b0 b1 b2 b3 p2 p3 : Bool) (q0 q1 q2 q3 : BitVec 6)
 
 theorem last_bytes (c0 c1 c2 c3 : Byte) :
     [(lA3 c0 c1 c2 c3 >>> 16).extractLsb' 0 8, (lA3 c0 c1 c2 c3 >>> 8).extractLsb' 0 8,
-      (lA3 c0 c1 c2 c3).extractLsb' 0 8] = Arm.lastBytes c0 c1 c2 c3 := by
-  simp only [lA3, lA2, lA1, lA0, cw_eq, np3_eq, np23_eq, Arm.lastBytes, Arm.lastGroup, Arm.lastM2, Arm.lastM3,
-    Arm.lastP2, Arm.lastP3, X86.padMask_bm]
+      (lA3 c0 c1 c2 c3).extractLsb' 0 8] = VB64.lastBytes c0 c1 c2 c3 := by
+  simp only [lA3, lA2, lA1, lA0, cw_eq, np3_eq, np23_eq, VB64.lastBytes, VB64.lastGroup, VB64.lastM2, VB64.lastM3,
+    VB64.lastP2, VB64.lastP3, X86.padMask_bm]
   rw [← qOf_eq c0, ← qOf_eq c1, ← qOf_eq c2, ← qOf_eq c3]
   simp only [cwOf_qOf]
   have := last_bytes_bits (qok c0) (qok c1) (qok c2) (qok c3) (decide (c2 = padChar)) (decide (c3 = padChar))
@@ -246,8 +246,8 @@ theorem last_err_bits (b0 b1 b2 b3 p2 p3 : Bool) (q0 q1 q2 q3 : BitVec 6)
     simp at h3 h2 <;> simp only [if_true, if_false, Bool.false_eq_true, Bool.not_true, Bool.not_false,
       Bool.and_true, Bool.and_false, Bool.true_and, Bool.false_and] <;> bv_decide
 
-theorem last_err (c0 c1 c2 c3 : Byte) : lE c0 c1 c2 c3 = 0 ↔ Arm.lastErr c0 c1 c2 c3 = 0 := by
-  simp only [lE, lA3, lA2, lA1, lA0, cw_eq, np3_eq, np23_eq, Arm.lastErr, Arm.lastM2, Arm.lastP2, Arm.lastP3,
+theorem last_err (c0 c1 c2 c3 : Byte) : lE c0 c1 c2 c3 = 0 ↔ VB64.lastErr c0 c1 c2 c3 = 0 := by
+  simp only [lE, lA3, lA2, lA1, lA0, cw_eq, np3_eq, np23_eq, VB64.lastErr, VB64.lastM2, VB64.lastP2, VB64.lastP3,
     X86.padMask_bm, X86.clsErr_bm]
   rw [← qOf_eq c1, ← qOf_eq c2]
   simp only [cwOf_qOf]
@@ -257,9 +257,9 @@ theorem last_err (c0 c1 c2 c3 : Byte) : lE c0 c1 c2 c3 = 0 ↔ Arm.lastErr c0 c1
   exact this
 
 theorem last_pads (c2 c3 : Byte) (L : Nat) (hL : L ≤ 3)
-    (h : BitVec.ofNat 64 L = 3 + Arm.lastP3 c3 + Arm.lastP2 c2 c3) :
+    (h : BitVec.ofNat 64 L = 3 + VB64.lastP3 c3 + VB64.lastP2 c2 c3) :
     BitVec.ofNat 32 L = 3 - (np3 c3 + np23 c2 c3 + 2) := by
-  simp only [Arm.lastP3, Arm.lastP2, X86.padMask_bm, np3_eq, np23_eq] at h ⊢
+  simp only [VB64.lastP3, VB64.lastP2, X86.padMask_bm, np3_eq, np23_eq] at h ⊢
   have hv := congrArg BitVec.toNat h
   by_cases h3 : c3 = padChar <;> by_cases h2 : c2 = padChar <;>
     simp [h3, h2, X86.bm, bm32] at hv ⊢ <;>

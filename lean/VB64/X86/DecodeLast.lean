@@ -66,8 +66,8 @@ theorem padHead_mem (t : State) : (isa.runBlock padHead t).mem = t.mem := mem_bl
 theorem padHead_x (t : State) : (isa.runBlock padHead t).x = t.x := x_block_all (by decide) t
 
 theorem r9_spec (c2 c3 : Byte) :
-    (1 - npOf c3) + ((1 - npOf c2) &&& (1 - npOf c3)) = 0 - Arm.lastP3 c3 - Arm.lastP2 c2 c3 := by
-  simp only [npOf, Arm.lastP3, Arm.lastP2, Arm.padMask]
+    (1 - npOf c3) + ((1 - npOf c2) &&& (1 - npOf c3)) = 0 - VB64.lastP3 c3 - VB64.lastP2 c2 c3 := by
+  simp only [npOf, VB64.lastP3, VB64.lastP2, VB64.padMask]
   by_cases h3 : c3 = padChar <;> by_cases h2 : c2 = padChar <;> simp [h3, h2] <;> decide
 
 def pm (r : BitVec 64) (k : Nat) : BitVec 64 := (BitVec.ofNat 64 (k - 1) - r).sshiftRight 63
@@ -183,12 +183,12 @@ theorem last_err_bits (b0 b1' b2 b3 p2 p3 : Bool) (q0 q1 q2 q3 : BitVec 6)
 
 theorem one_sub_npOf (c : Byte) : 1 - npOf c = b1 (decide (c = padChar)) := by
   by_cases h : c = padChar <;> simp [npOf, b1, h]
-theorem padMask_bm (c : Byte) : Arm.padMask c = bm (decide (c = padChar)) := by
-  by_cases h : c = padChar <;> simp [Arm.padMask, bm, h]
-theorem clsErr_bm (c : Byte) : Arm.clsErr c = bm (!qok c) := by
-  cases h : qok c <;> simp [Arm.clsErr, bm, h]
+theorem padMask_bm (c : Byte) : VB64.padMask c = bm (decide (c = padChar)) := by
+  by_cases h : c = padChar <;> simp [VB64.padMask, bm, h]
+theorem clsErr_bm (c : Byte) : VB64.clsErr c = bm (!qok c) := by
+  cases h : qok c <;> simp [VB64.clsErr, bm, h]
 theorem pad_ok (c : Byte) : decide (c = padChar) = true → qok c = false := by
-  intro h; simp at h; subst h; exact Arm.qok_pad
+  intro h; simp at h; subst h; exact VB64.qok_pad
 
 theorem cwOf_qOf (b : Bool) (q : BitVec 6) : cwOf b (qOf b q) = cwOf b q := by
   cases b <;> simp [cwOf, qOf]
@@ -200,8 +200,8 @@ theorem lR_eq (s : State) : lR s = b1 (decide (dchr s 3 = padChar)) +
 theorem last_bytes (c0 c1 c2 c3 : Byte) :
     let A := lA3 (cw c0) (cw c1) (cw c2) (cw c3)
       (b1 (decide (c3 = padChar)) + (b1 (decide (c2 = padChar)) &&& b1 (decide (c3 = padChar))))
-    [(A >>> 16).extractLsb' 0 8, (A >>> 8).extractLsb' 0 8, A.extractLsb' 0 8] = Arm.lastBytes c0 c1 c2 c3 := by
-  simp only [cw_eq, Arm.lastBytes, Arm.lastGroup, Arm.lastM2, Arm.lastM3, Arm.lastP2, Arm.lastP3, padMask_bm,
+    [(A >>> 16).extractLsb' 0 8, (A >>> 8).extractLsb' 0 8, A.extractLsb' 0 8] = VB64.lastBytes c0 c1 c2 c3 := by
+  simp only [cw_eq, VB64.lastBytes, VB64.lastGroup, VB64.lastM2, VB64.lastM3, VB64.lastP2, VB64.lastP3, padMask_bm,
     leBytes_one, List.cons_append, List.nil_append]
   rw [← qOf_eq c0, ← qOf_eq c1, ← qOf_eq c2, ← qOf_eq c3]
   simp only [cwOf_qOf]
@@ -210,8 +210,8 @@ theorem last_bytes (c0 c1 c2 c3 : Byte) :
 theorem last_err (c0 c1 c2 c3 : Byte) :
     let R := b1 (decide (c3 = padChar)) + (b1 (decide (c2 = padChar)) &&& b1 (decide (c3 = padChar)))
     (lC2 (cw c0) (cw c1) R = 0 ∧ lC1 (cw c0) (cw c1) (cw c2) R = 0 ∧ lA3 (cw c0) (cw c1) (cw c2) (cw c3) R >>> 24 = 0) ↔
-      Arm.lastErr c0 c1 c2 c3 = 0 := by
-  simp only [cw_eq, Arm.lastErr, Arm.lastM2, Arm.lastP2, Arm.lastP3, padMask_bm, clsErr_bm]
+      VB64.lastErr c0 c1 c2 c3 = 0 := by
+  simp only [cw_eq, VB64.lastErr, VB64.lastM2, VB64.lastP2, VB64.lastP3, padMask_bm, clsErr_bm]
   rw [← qOf_eq c1, ← qOf_eq c2]
   simp only [cwOf_qOf]
   exact last_err_bits _ _ _ _ _ _ _ _ _ _ (pad_ok c3) (pad_ok c2)
@@ -221,10 +221,10 @@ theorem or3_iff (E a b c : Prop) : (((E ∨ ¬a) ∨ ¬b) ∨ ¬c) ↔ E ∨ ¬(
     rcases Classical.em c with hc | hc <;> simp [ha, hb, hc]
 
 structure DLastStep (s s' : State) : Prop where
-  mem : s'.mem = s.mem.write (s.r rdi) (Arm.lastBytes (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3))
-  err : errOf s' ↔ errOf s ∨ Arm.lastErr (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3) ≠ 0
+  mem : s'.mem = s.mem.write (s.r rdi) (VB64.lastBytes (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3))
+  err : errOf s' ↔ errOf s ∨ VB64.lastErr (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3) ≠ 0
   di : s'.r rdi = s.r rdi + BitVec.ofNat 64 3
-  d9 : s'.r r9 = 0 - Arm.lastP3 (dchr s 3) - Arm.lastP2 (dchr s 2) (dchr s 3)
+  d9 : s'.r r9 = 0 - VB64.lastP3 (dchr s 3) - VB64.lastP2 (dchr s 2) (dchr s 3)
   d8 : s'.r r8 = s.r r8
 
 theorem dlast_step (s : State) : DLastStep s (isa.runBlock decLast s) := by

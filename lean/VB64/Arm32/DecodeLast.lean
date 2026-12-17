@@ -69,14 +69,14 @@ theorem last_spec (c0 c1 c2 c3 : Byte) :
     simp only [lastErrB, lastOut, lv2', lv3', lp2, lp3, decodeLast, padChar_eq, if_true, laneVal_pad,
       Option.bind_eq_bind, lv_of c0, lv_of c1]
     cases q0 : qok c0 <;> cases q1 : qok c1 <;>
-      simp only [Arm.dec6_some, Arm.dec6_none, q0, q1, Option.bind_none, Option.bind_some,
+      simp only [VB64.dec6_some, VB64.dec6_none, q0, q1, Option.bind_none, Option.bind_some,
         Option.isSome_none, if_true, if_false] <;> lfin
   · subst h3
     have e2 : (c2 == 61) = false := by simpa using h2
     simp only [lastErrB, lastOut, lv2', lv3', lp2, lp3, decodeLast, padChar_eq, if_true, h2, if_false,
       laneVal_pad, Option.bind_eq_bind, lv_of c0, lv_of c1, lv_of c2, e2]
     cases q0 : qok c0 <;> cases q1 : qok c1 <;> cases q2 : qok c2 <;>
-      simp only [Arm.dec6_some, Arm.dec6_none, q0, q1, q2, Option.bind_none, Option.bind_some,
+      simp only [VB64.dec6_some, VB64.dec6_none, q0, q1, q2, Option.bind_none, Option.bind_some,
         Option.isSome_none, if_true, if_false] <;> lfin
   · subst h2
     have e3 : (c3 == 61) = false := by simpa using h3
