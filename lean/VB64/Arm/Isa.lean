@@ -118,7 +118,7 @@ def step : Instr → State → State
   | .strb t n off, s => { s with mem := s.mem.write (s.x n + BitVec.ofNat 64 off) (leBytes (s.x t) 1) }
   | .strh t n off, s => { s with mem := s.mem.write (s.x n + BitVec.ofNat 64 off) (leBytes (s.x t) 2) }
   | .strw t n off, s => { s with mem := s.mem.write (s.x n + BitVec.ofNat 64 off) (leBytes (s.x t) 4) }
-  | .vtable t k bytes, s => s.setVs t ((List.range k).map (tableReg bytes))
+  | .vtable t k bytes, s => s.setVs t (List.ofFn (n := k) fun j => tableReg bytes j.val)
   | .ld3 t n, s => ldN s 3 t n
   | .ld4 t n, s => ldN s 4 t n
   | .st3 t n, s => stN s 3 t n
