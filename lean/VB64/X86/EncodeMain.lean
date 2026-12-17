@@ -151,36 +151,42 @@ def encSetup : List Instr := [mov r8 rdi] ++ encConsts
 theorem enc_setup_regs (s₀ : State) : EncRegs (isa.runBlock encSetup s₀) := by
   constructor <;> (simp only [encSetup, encConsts]; vsimp; simp)
 
+/-- The SSSE3 loop followed by the scalar part, from any point of the invariant. -/
+theorem enc_sse_part (s₀ : State) (hp : EncPre s₀) (s₁ : State) (h : ∃ j, EncInv s₀ j s₁ ∧ EncRegs s₁) :
+    isa.Terminates (.seq (.while (.geu rdx 28) (.block encSseBody)) encScalarPart) s₁ (EncDone s₀) := by
+  have hn := (s₀.r rdx).isLt
+  obtain ⟨j, h₁, hR₁⟩ := h
+  apply Isa.seq_rule (fun s => ∃ j, EncInv s₀ j s) _ (fun s h => enc_scalar_part s₀ hp s h)
+  refine (Isa.while_rule (M := isa) (fun k t => EncInv s₀ (j + 24 * k) t ∧ EncRegs t) ((s₀.r rdx).toNat + 1) ?_ ?_ 0 s₁
+    (by simpa using And.intro h₁ hR₁)).mono ?_
+  · rintro k s ⟨hI, -⟩ ht
+    rw [test_geu (by omega) (by omega) hI.dx] at ht; simp at ht; have := hI.le; omega
+  · rintro k s ⟨hI, hR⟩ ht
+    rw [test_geu (by omega) (by omega) hI.dx] at ht; simp at ht
+    apply Isa.block_rule
+    have hle := hI.le; have hm3 := hI.mod3; have hm3' := h₁.mod3
+    have hsrc := hp.src; have hdst := hp.dst; have hdj := hp.disj
+    unfold encLen at hdst hdj
+    have hsi : (s.r rsi).toNat = (s₀.r rsi).toNat + (j + 24 * k) := by
+      rw [hI.si, toNat_add_of_lt (by omega)]
+    have hdi : (s.r rdi).toNat = (s₀.r rdi).toNat + (j + 24 * k) / 3 * 4 := by
+      rw [hI.di, toNat_add_of_lt (by omega)]
+    have hS := sse_step s hR (by omega) (by omega) (by omega)
+    have := enc_advance hp hI (by omega) (by omega) hS
+    refine ⟨by rwa [show j + 24 * (k + 1) = j + 24 * k + 24 by omega], encRegs_of hS.xk hR⟩
+  · rintro s ⟨k, ⟨hk, -⟩, _⟩; exact ⟨_, hk⟩
+
 /-- Functional correctness of `vb64_encode_ssse3`. -/
 theorem encodeSsse3_correct (s₀ : State) (hp : EncPre s₀) :
     isa.Terminates encodeSsse3 s₀ (fun s' =>
       s'.r rax = BitVec.ofNat 64 (encLen (s₀.r rdx).toNat) ∧
       s'.mem = s₀.mem.write (s₀.r rdi) (VB64.encode (s₀.mem.read (s₀.r rsi) (s₀.r rdx).toNat))) := by
-  have hn := (s₀.r rdx).isLt
   apply Isa.seq_rule (EncDone s₀) _ (fun s h => Isa.block_rule (enc_final s₀ s h))
   apply Isa.seq_rule (fun s => EncInv s₀ 0 s ∧ EncRegs s)
   · apply Isa.block_rule
     refine ⟨?_, enc_setup_regs s₀⟩
     apply enc_init <;> (simp only [encConsts]; vsimp <;> simp [rdi, rsi, rdx, r8])
-  · rintro s₁ ⟨h₁, hR₁⟩
-    apply Isa.seq_rule (fun s => ∃ j, EncInv s₀ j s) _ (fun s h => enc_scalar_part s₀ hp s h)
-    refine (Isa.while_rule (M := isa) (fun k t => EncInv s₀ (24 * k) t ∧ EncRegs t) ((s₀.r rdx).toNat + 1) ?_ ?_ 0 s₁
-      (by simpa using And.intro h₁ hR₁)).mono ?_
-    · rintro k s ⟨hI, -⟩ ht
-      rw [test_geu (by omega) (by omega) hI.dx] at ht; simp at ht; have := hI.le; omega
-    · rintro k s ⟨hI, hR⟩ ht
-      rw [test_geu (by omega) (by omega) hI.dx] at ht; simp at ht
-      apply Isa.block_rule
-      have hle := hI.le; have hm3 := hI.mod3
-      have hsrc := hp.src; have hdst := hp.dst; have hdj := hp.disj
-      unfold encLen at hdst hdj
-      have hsi : (s.r rsi).toNat = (s₀.r rsi).toNat + 24 * k := by
-        rw [hI.si, toNat_add_of_lt (by omega)]
-      have hdi : (s.r rdi).toNat = (s₀.r rdi).toNat + 24 * k / 3 * 4 := by
-        rw [hI.di, toNat_add_of_lt (by omega)]
-      have hS := sse_step s hR (by omega) (by omega) (by omega)
-      have := enc_advance hp hI (by omega) (by omega) hS
-      refine ⟨by rwa [show 24 * (k + 1) = 24 * k + 24 by omega], encRegs_of hS.xk hR⟩
-    · rintro s ⟨k, ⟨hk, -⟩, _⟩; exact ⟨_, hk⟩
+  · rintro s₁ h₁
+    exact enc_sse_part s₀ hp s₁ ⟨0, h₁⟩
 
 end VB64.X86

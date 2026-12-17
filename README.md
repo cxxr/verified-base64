@@ -1,7 +1,7 @@
 # verified-b64
 
 Base64 (RFC 4648, standard alphabet, padded, strict decoding) in hand-written
-AArch64 NEON, ARMv7-A NEON and x86-64 SSSE3/scalar assembly, with machine-checked proofs in
+AArch64 NEON, ARMv7-A NEON and x86-64 AVX2/SSSE3/scalar assembly, with machine-checked proofs in
 Lean 4. Modeled on [Verified Garbage](https://verified-garbage.dev/): the
 assembly is written as Lean data over small ISA models, the proofs are about
 that data, and a printer emits the `.S` files. CI-style `make check-asm` fails
@@ -9,12 +9,12 @@ if the checked-in assembly differs from what Lean prints.
 
 ## What is proven
 
-| Property | AArch64 (`vb64_*_neon`) | x86-64 (`vb64_*_ssse3`, `vb64_*_x64`) | ARMv7-A (`vb64_*_armv7_neon`) |
+| Property | AArch64 (`vb64_*_neon`) | x86-64 (`vb64_*_avx2`, `vb64_*_ssse3`, `vb64_*_x64`) | ARMv7-A (`vb64_*_armv7_neon`) |
 |---|---|---|---|
 | Spec: `decode (encode x) = some x`, `decode y = some x → encode x = y`, decode injective | `SpecProofs.lean` | (same spec) | (same spec) |
-| Functional correctness of encode | `encode_correct` | `encodeSsse3_correct`, `encodeScalar_correct` | `encodeArmv7_correct` |
-| Functional correctness of decode | `decode_correct` | `decodeSsse3_correct`, `decodeScalar_correct` | `decodeArmv7_correct` |
-| Constant time (no secret-dependent branches or addresses) | `encode_ct`, `decode_ct` | `encodeSsse3_ct`, `decodeSsse3_ct`, `encodeScalar_ct`, `decodeScalar_ct` | `encodeArmv7_ct`, `decodeArmv7_ct` |
+| Functional correctness of encode | `encode_correct` | `encodeAvx2_correct`, `encodeSsse3_correct`, `encodeScalar_correct` | `encodeArmv7_correct` |
+| Functional correctness of decode | `decode_correct` | `decodeAvx2_correct`, `decodeSsse3_correct`, `decodeScalar_correct` | `decodeArmv7_correct` |
+| Constant time (no secret-dependent branches or addresses) | `encode_ct`, `decode_ct` | `encodeAvx2_ct`, `decodeAvx2_ct`, `encodeSsse3_ct`, `decodeSsse3_ct`, `encodeScalar_ct`, `decodeScalar_ct` | `encodeArmv7_ct`, `decodeArmv7_ct` |
 | Callee-saved registers preserved (AAPCS64 x18–x30 and all of v8–v15; SysV rbx, rbp, rsp, r12–r15) | `encode_abi`, `decode_abi` | `*_abi` | `encodeArmv7_abi`, `decodeArmv7_abi` (AAPCS r4–r11, sp, lr, d8–d15) |
 
 **`encode_correct`** (`lean/VB64/Arm/EncodeMain.lean`): if the source and
@@ -29,9 +29,15 @@ returns `out.length` and `out` is a prefix of what it wrote. If the input is
 invalid (`none`), it returns −1. That covers bad length, bad characters,
 misplaced padding, and non-zero bits under padding.
 
-The x86-64 theorems (`lean/VB64/X86/EncodeMain.lean`, `DecodeMain.lean`) state
-the same properties for the SysV registers (`rdi` = dst, `rsi` = src, `rdx` = n,
-result in `rax`), for both the SSSE3 and the scalar functions.
+The x86-64 theorems (`lean/VB64/X86/EncodeMain.lean`, `DecodeMain.lean`,
+`Avx.lean`, `DecodeAvx.lean`) state the same properties for the SysV registers
+(`rdi` = dst, `rsi` = src, `rdx` = n, result in `rax`), for the AVX2, SSSE3 and
+scalar functions. The AVX2 functions run 256-bit blocks (48 bytes in per
+encode iteration, 32 per decode iteration), then `vzeroupper`, then hand the
+rest to the SSSE3 loop and the scalar tail. The model gives each vector
+register an upper 128-bit half; legacy SSE instructions leave it alone, and
+the VEX instructions used (all in-lane) apply the SSE lane function to both
+halves. The proofs reuse the SSSE3 lemmas on each half.
 
 The ARMv7-A theorems (`lean/VB64/Arm32/EncodeMain.lean`, `DecodeMain.lean`,
 `Safety.lean`) state the same properties for `vb64_encode_armv7_neon` and
@@ -95,7 +101,8 @@ You must trust the following. Everything else is checked by Lean.
 - The Lean 4 kernel and compiler. `bv_decide` proofs are checked by a compiled
   LRAT checker (they show up as `_native.bv_decide.ax_*` axioms), so the Lean
   compiler is trusted as it is for `native_decide`.
-- `src/dispatch.c` (CPU feature dispatch) and the Go and Python bindings are
+- `src/dispatch.c` (CPU feature dispatch: AVX2 needs CPUID and an XGETBV check
+  that the OS saves YMM state) and the Go and Python bindings are
   tested, not proven.
 - For ARMv7: `lean/VB64/Arm32/Isa.lean` and `Arm32/Mem.lean` (32-bit memory),
   on the same terms as the other ISA models, and the AAPCS.
@@ -115,10 +122,11 @@ lean/VB64/Arm/{Isa,Code}.lean          AArch64 model and the two NEON functions
 lean/VB64/Arm/Safety.lean              constant time and ABI
 lean/VB64/Arm/Encode*.lean             encode correctness
 lean/VB64/Arm/Decode*.lean             decode correctness
-lean/VB64/X86/{Isa,Code,Safety}.lean   x86-64 model, SSSE3 and scalar functions, CT and ABI
+lean/VB64/X86/{Isa,Code,Safety}.lean   x86-64 model, AVX2, SSSE3 and scalar functions, CT and ABI
 lean/VB64/X86/{Lemmas,Vec}.lean        x86-64 step lemmas and SSE lane functions
 lean/VB64/X86/Encode*.lean             x86-64 encode correctness
 lean/VB64/X86/Decode*.lean             x86-64 decode correctness
+lean/VB64/X86/Avx.lean                 AVX2 encode correctness and 256-bit helpers
 lean/VB64/X86_32/{Mem,Isa,Code}.lean   i686 model and the four functions
 lean/VB64/X86_32/{Safety,Frame,Wrap,Abi}.lean   i686 CT, stack frame and ABI
 lean/VB64/X86_32/{Encode,Decode}*.lean          i686 correctness
@@ -144,6 +152,8 @@ make check-asm     # rebuild the asm from Lean and diff against asm/
 make test          # native architecture
 make test ARCH=x86_64          # on Apple silicon, runs under Rosetta
 VB64_FORCE_SCALAR=1 build/x86_64/test
+ROSETTA_ADVERTISE_AVX=1 build/x86_64/test   # Rosetta runs AVX2 but hides it from CPUID without this
+VB64_FORCE_SSSE3=1 build/x86_64/test       # cap dispatch at SSSE3
 make test ARCH=armv7           # arm-linux-gnueabihf-gcc; runs under qemu-arm unless the host is ARMv7
 make test ARCH=i686            # i686-linux-gnu-gcc; runs under qemu-i386 unless the host is i686
 VB64_FORCE_SCALAR=1 qemu-i386 -L /usr/i686-linux-gnu build/i686/test
@@ -200,7 +210,11 @@ C reference (`tests/ref.h`):
 | 1 MiB | 24.5 | 4.4 | 17.1 | 0.38 |
 
 The x86-64 SSSE3 path reaches about 9.7 GB/s encode and 7.7 GB/s decode at
-1 MiB, measured under Rosetta 2.
+1 MiB, measured under Rosetta 2. The AVX2 path has not been measured on real
+x86 hardware. Under Rosetta it is slower than SSSE3 (about 2.9 GB/s encode,
+3.2 GB/s decode), because Rosetta emulates 256-bit operations rather than
+mapping them to NEON. Benchmark it on a real x86-64 machine before relying on
+it being faster.
 
 On AArch64, input that does not fill a 48-byte NEON block goes 12 bytes at a
 time through a table-shuffle path (`encVec12`), and the last group or two reuse
@@ -209,5 +223,5 @@ size. Short inputs on the other architectures still go through a scalar loop.
 
 ## Future work
 
-- An AVX2 path, which Rosetta could not run on the development machine.
+- Benchmark the AVX2 path on real x86-64 hardware.
 - The same small-input path for decode, and for encode on x86-64, ARMv7 and i686.

@@ -24,7 +24,9 @@ def main (args : List String) : IO Unit := do
     X86.printFunction "vb64_encode_ssse3" X86.encodeSsse3 ++ "\n" ++
     X86.printFunction "vb64_decode_ssse3" X86.decodeSsse3 ++ "\n" ++
     X86.printFunction "vb64_encode_x64" X86.encodeScalar ++ "\n" ++
-    X86.printFunction "vb64_decode_x64" X86.decodeScalar ++ "\n" ++ footer
+    X86.printFunction "vb64_decode_x64" X86.decodeScalar ++ "\n" ++
+    X86.printFunction "vb64_encode_avx2" X86.encodeAvx2 ++ "\n" ++
+    X86.printFunction "vb64_decode_avx2" X86.decodeAvx2 ++ "\n" ++ footer
   -- ARMv7-A NEON (A32)
   IO.FS.writeFile s!"{dir}/armv7.S" <|
     header "arm" ++ ".syntax unified\n.arm\n.fpu neon\n" ++

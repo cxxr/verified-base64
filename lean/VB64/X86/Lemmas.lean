@@ -64,11 +64,12 @@ macro "rsimp" : tactic => `(tactic|
 def writesX : Instr → Option X
   | .movq d _ | .xconst d _ | .movdqa d _ | .loadu d _ _ | .pshufb d _ | .pand d _ | .por d _
   | .pxor d _ | .paddb d _ | .psubb d _ | .psubusb d _ | .pcmpeqb d _ | .pcmpgtb d _
-  | .pmulhuw d _ | .pmullw d _ | .pmaddubsw d _ | .pmaddwd d _ | .psrld d _ | .psrldq d _ => some d
+  | .pmulhuw d _ | .pmullw d _ | .pmaddubsw d _ | .pmaddwd d _ | .psrld d _ | .psrldq d _
+  | .v256 _ d _ | .vconst d _ | .vloadx d _ _ | .vextract d _ => some d
   | _ => none
 
 def noStore : Instr → Bool
-  | .stb .. | .storeu .. | .storeq .. | .stored .. => false
+  | .stb .. | .storeu .. | .storeq .. | .stored .. | .vstore .. | .vstoreq .. | .vstored2 .. => false
   | _ => true
 
 theorem step_x_frame (i : Instr) (s : State) (r : X) (h : writesX i ≠ some r) :

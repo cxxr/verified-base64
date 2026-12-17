@@ -6,6 +6,7 @@ import VB64.X86.Isa
   ABI (System V): rdi dst, rsi src, rdx n, result in rax.
     vb64_encode_ssse3 / vb64_decode_ssse3  SSSE3 fast path + scalar remainder
     vb64_encode_x64   / vb64_decode_x64    baseline x86-64 (SSE2 only)
+    vb64_encode_avx2  / vb64_decode_avx2   AVX2 fast path, then the SSSE3 loop and scalar remainder
 
   rdi, rsi, rdx and r8 (saved dst) are the only registers that steer
   addresses or branches. Data lives in rax, rcx, r9, r10, r11 and xmm0..15.
@@ -87,6 +88,34 @@ def encodeFinal : List Instr := [ mov rax rdi, sub rax r8 ]
 
 def encodeSsse3 : P :=
   .seq (.seq (.block ([mov r8 rdi] ++ encConsts)) <|
+        .seq (.while (.geu rdx 28) (.block encSseBody)) encScalarPart)
+       (.block encodeFinal)
+
+/-! ## AVX2 encode -/
+
+/-- 24 bytes at `[rsi + off]` (28 read, as two 16-byte halves) → 32 chars. -/
+def encAvx (off : Nat) (a b c : X) : List Instr :=
+  [ vloadx a rsi off, vinsert a rsi (off + 12),
+    v256 .pshufb a 7,
+    v256 .movdqa b a, v256 .pand b 8, v256 .pmulhuw b 9,
+    v256 .pand a 10, v256 .pmullw a 11, v256 .por a b,
+    v256 .movdqa b a, v256 .psubusb b 12,
+    v256 .movdqa c 13, v256 .pcmpgtb c a, v256 .pand c 14, v256 .por b c,
+    v256 .movdqa c 15, v256 .pshufb c b, v256 .paddb a c,
+    vstore rdi (off / 3 * 4) a ]
+
+def encAvxBody : List Instr :=
+  encAvx 0 0 1 2 ++ encAvx 24 3 4 5 ++ [ addi rsi 48, addi rdi 64, subi rdx 48 ]
+
+def encAvxConsts : List Instr :=
+  [ vconst 7 encShuf, vconst 8 (dwords 0x0fc0fc00), vconst 9 (dwords 0x04000040),
+    vconst 10 (dwords 0x003f03f0), vconst 11 (dwords 0x01000010),
+    vconst 12 (splat 51), vconst 13 (splat 26), vconst 14 (splat 13), vconst 15 encLut ]
+
+def encodeAvx2 : P :=
+  .seq (.seq (.block ([mov r8 rdi] ++ encAvxConsts)) <|
+        .seq (.while (.geu rdx 52) (.block encAvxBody)) <|
+        .seq (.block [vzeroupper]) <|
         .seq (.while (.geu rdx 28) (.block encSseBody)) encScalarPart)
        (.block encodeFinal)
 
@@ -194,5 +223,36 @@ def decodeSsse3 : P :=
   decodeWith (.seq (.block decConsts) (.seq (.while (.geu rdx 20) (.block decSseBody)) decScalarPart))
 
 def decodeScalar : P := decodeWith decScalarPart
+
+/-! ## AVX2 decode -/
+
+def decAvxConsts : List Instr :=
+  [ vconst 7 (splat 0x0f), vconst 8 decLutLo, vconst 9 decLutHi, vconst 10 (splat 0x2f),
+    vconst 11 decLutRoll, vconst 12 (words 0x0140), vconst 13 (dwords 0x00011000),
+    vconst 14 decPack, v256 .pxor 6 6 ]
+
+/-- 32 chars → 24 bytes; `decSseBody` on each 128-bit half. -/
+def decAvxBody : List Instr :=
+  [ vloadx 0 rsi 0, vinsert 0 rsi 16,
+    v256 .movdqa 1 0, v256 (.psrld 4) 1 1, v256 .pand 1 7,
+    v256 .movdqa 2 0, v256 .pand 2 7,
+    v256 .movdqa 3 8, v256 .pshufb 3 2,
+    v256 .movdqa 4 9, v256 .pshufb 4 1,
+    v256 .pand 3 4, v256 .por 6 3,
+    v256 .movdqa 4 0, v256 .pcmpeqb 4 10, v256 .paddb 4 1,
+    v256 .movdqa 5 11, v256 .pshufb 5 4,
+    v256 .paddb 0 5,
+    v256 .pmaddubsw 0 12, v256 .pmaddwd 0 13, v256 .pshufb 0 14,
+    vextract 1 0, vstoreq rdi 0 0, vstored2 rdi 8 0, vstoreq rdi 12 1, vstored2 rdi 20 1,
+    addi rsi 32, addi rdi 24, subi rdx 32 ]
+
+/-- Fold the high half of the error flags into xmm6 and leave the AVX state. -/
+def decAvxFold : List Instr := [ vextract 5 6, vzeroupper, por 6 5 ]
+
+def decodeAvx2 : P :=
+  decodeWith (.seq (.block decAvxConsts) <|
+    .seq (.while (.geu rdx 36) (.block decAvxBody)) <|
+    .seq (.block decAvxFold) <|
+    .seq (.while (.geu rdx 20) (.block decSseBody)) decScalarPart)
 
 end VB64.X86

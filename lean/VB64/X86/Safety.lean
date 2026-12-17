@@ -20,7 +20,8 @@ def okI : Instr → Bool
   | .mov d s => !isPub d || isPub s
   | .add d s | .sub d s | .and d s | .or d s | .xor d s => !isPub d || isPub s
   | .ldb d b _ => isPub b && !isPub d
-  | .stb b _ _ | .loadu _ b _ | .storeu b _ _ | .storeq b _ _ | .stored b _ _ => isPub b
+  | .stb b _ _ | .loadu _ b _ | .storeu b _ _ | .storeq b _ _ | .stored b _ _
+  | .vloadx _ b _ | .vinsert _ b _ | .vstore b _ _ | .vstoreq b _ _ | .vstored2 b _ _ => isPub b
   | .pmovmskb d _ => !isPub d
   | _ => true
 
@@ -28,7 +29,8 @@ def okC : Cond → Bool
   | .geu r _ | .eqi r _ | .aligned4 r => isPub r
 
 def quiet : Instr → Bool
-  | .ldb .. | .stb .. | .loadu .. | .storeu .. | .storeq .. | .stored .. => false
+  | .ldb .. | .stb .. | .loadu .. | .storeu .. | .storeq .. | .stored .. | .vloadx .. | .vinsert ..
+  | .vstore .. | .vstoreq .. | .vstored2 .. => false
   | _ => true
 
 theorem pub_eq {s₁ s₂ : State} (h : pubOf s₁ = pubOf s₂) {r : Reg} (hr : isPub r = true) :
@@ -60,10 +62,10 @@ theorem okI_sound : ∀ i, okI i = true → ∀ s₁ s₂, pubOf s₁ = pubOf s�
     exact ⟨rfl, pubOf_setR h _ (fun hd => by simp_all)⟩
   case ldb d b off =>
     refine ⟨by simp [leak, hx b hi.1], pubOf_setR h _ (fun hd => by simp_all)⟩
-  case stb | loadu | storeu | storeq | stored =>
-    exact ⟨by simp [leak, hx _ hi], by simp [step, h]⟩
+  case stb | loadu | storeu | storeq | stored | vloadx | vinsert | vstore | vstoreq | vstored2 =>
+    exact ⟨by simp [leak, hx _ hi], h⟩
   case pmovmskb => exact ⟨rfl, pubOf_setR h _ (fun hd => by simp_all)⟩
-  all_goals exact ⟨rfl, by simp [step, h]⟩
+  all_goals exact ⟨rfl, h⟩
 
 def ctCert : Isa.CTCert isa where
   Pub := Reg → BitVec 64
@@ -97,6 +99,16 @@ theorem encodeSsse3_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec encode
 set_option maxRecDepth 100000 in
 theorem decodeSsse3_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec decodeSsse3 s₁ s₁' t₁)
     (e₂ : isa.Exec decodeSsse3 s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ :=
+  ctCert.noninterference_final (by decide) (by decide) e₁ e₂ (pubOf_eq_of h)
+
+set_option maxRecDepth 100000 in
+theorem encodeAvx2_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec encodeAvx2 s₁ s₁' t₁)
+    (e₂ : isa.Exec encodeAvx2 s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ :=
+  ctCert.noninterference_final (by decide) (by decide) e₁ e₂ (pubOf_eq_of h)
+
+set_option maxRecDepth 100000 in
+theorem decodeAvx2_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec decodeAvx2 s₁ s₁' t₁)
+    (e₂ : isa.Exec decodeAvx2 s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ :=
   ctCert.noninterference_final (by decide) (by decide) e₁ e₂ (pubOf_eq_of h)
 
 theorem encodeScalar_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec encodeScalar s₁ s₁' t₁)
@@ -147,6 +159,13 @@ theorem encodeScalar_abi {s s' t} (e : isa.Exec encodeScalar s s' t) : preserved
   isa.exec_preserves preserved abiOK abiOK_sound (by decide) e
 set_option maxRecDepth 100000 in
 theorem decodeScalar_abi {s s' t} (e : isa.Exec decodeScalar s s' t) : preserved s' = preserved s :=
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide) e
+
+set_option maxRecDepth 100000 in
+theorem encodeAvx2_abi {s s' t} (e : isa.Exec encodeAvx2 s s' t) : preserved s' = preserved s :=
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide) e
+set_option maxRecDepth 100000 in
+theorem decodeAvx2_abi {s s' t} (e : isa.Exec decodeAvx2 s s' t) : preserved s' = preserved s :=
   isa.exec_preserves preserved abiOK abiOK_sound (by decide) e
 
 end VB64.X86

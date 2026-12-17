@@ -367,6 +367,24 @@ theorem decInv_frame {s₀ s s' : State} {j : Nat} {W : List Byte} (hr : ∀ r, 
   · rw [hm, hI.mem]
   · rw [← hI.err]; unfold errOf; rw [h6]
 
+theorem dec_sse_part {s₀ : State} (hp : DecPre s₀) (s₁ : State) (h : ∃ j W, DecInv s₀ j W s₁ ∧ DRegs s₁) :
+    isa.Terminates (.seq (.while (.geu rdx 20) (.block decSseBody)) decScalarPart) s₁ (FinalPre s₀) := by
+  have hn := (s₀.r rdx).isLt
+  obtain ⟨j, W, h₁, hR₁⟩ := h
+  apply Isa.seq_rule (fun s => ∃ j W, DecInv s₀ j W s) _ (fun s h => dec_scalar_part hp s h)
+  refine (Isa.while_rule (M := isa) (fun k t => (∃ W, DecInv s₀ (j + 16 * k) W t) ∧ DRegs t) ((s₀.r rdx).toNat + 1)
+    ?_ ?_ 0 s₁ ⟨⟨W, by simpa using h₁⟩, hR₁⟩).mono ?_
+  · rintro k s ⟨⟨W, hI⟩, -⟩ ht
+    rw [test_geu (by omega) (by omega) hI.dx] at ht; simp at ht; have := hI.le; omega
+  · rintro k s ⟨⟨W, hI⟩, hR⟩ ht
+    rw [test_geu (by omega) (by omega) hI.dx] at ht; simp at ht
+    apply Isa.block_rule
+    have hS := dsse_step s hR
+    obtain ⟨W', hI'⟩ := sse_advance hp hI (by have := hI.le; omega) hS
+    rw [show j + 16 * k + 16 = j + 16 * (k + 1) by omega] at hI'
+    exact ⟨⟨W', hI'⟩, dregs_of hS.xk hR⟩
+  · rintro s ⟨k, ⟨⟨W, hk⟩, -⟩, -⟩; exact ⟨_, _, hk⟩
+
 /-- Functional correctness of the SSSE3 x86-64 decoder, with the same
     guarantees as `decodeScalar_correct`. -/
 theorem decodeSsse3_correct (s₀ : State) (hp : DecPre s₀) :
@@ -375,7 +393,6 @@ theorem decodeSsse3_correct (s₀ : State) (hp : DecPre s₀) :
         match VB64.decode (s₀.mem.read (s₀.r rsi) (s₀.r rdx).toNat) with
         | some out => out <+: W ∧ s'.r rax = BitVec.ofNat 64 out.length
         | none => s'.r rax = BitVec.allOnes 64) := by
-  have hn := (s₀.r rdx).isLt
   apply decodeWith_correct _ s₀ hp
   intro s₁ h₁
   apply Isa.seq_rule (fun t => DecInv s₀ 0 [] t ∧ DRegs t)
@@ -383,18 +400,6 @@ theorem decodeSsse3_correct (s₀ : State) (hp : DecPre s₀) :
     refine ⟨decInv_frame (fun r => r_block [] (by decide) s₁ r (by simp)) (mem_block (by decide) s₁)
       (x_block [7, 8, 9, 10, 11, 12, 13, 14] (by decide) s₁ 6 (by decide)) h₁, decConsts_regs s₁⟩
   rintro s₂ ⟨h₂, hR₂⟩
-  apply Isa.seq_rule (fun s => ∃ j W, DecInv s₀ j W s) _ (fun s h => dec_scalar_part hp s h)
-  refine (Isa.while_rule (M := isa) (fun k t => (∃ W, DecInv s₀ (16 * k) W t) ∧ DRegs t) ((s₀.r rdx).toNat + 1)
-    ?_ ?_ 0 s₂ ⟨⟨[], by simpa using h₂⟩, hR₂⟩).mono ?_
-  · rintro k s ⟨⟨W, hI⟩, -⟩ ht
-    rw [test_geu (by omega) (by omega) hI.dx] at ht; simp at ht; have := hI.le; omega
-  · rintro k s ⟨⟨W, hI⟩, hR⟩ ht
-    rw [test_geu (by omega) (by omega) hI.dx] at ht; simp at ht
-    apply Isa.block_rule
-    have hS := dsse_step s hR
-    obtain ⟨W', hI'⟩ := sse_advance hp hI (by have := hI.le; omega) hS
-    rw [show 16 * k + 16 = 16 * (k + 1) by omega] at hI'
-    exact ⟨⟨W', hI'⟩, dregs_of hS.xk hR⟩
-  · rintro s ⟨k, ⟨⟨W, hk⟩, -⟩, -⟩; exact ⟨_, _, hk⟩
+  exact dec_sse_part hp s₂ ⟨0, [], h₂, hR₂⟩
 
 end VB64.X86

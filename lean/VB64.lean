@@ -22,6 +22,8 @@ import VB64.X86.DecodeProof
 import VB64.X86.DecodeSse
 import VB64.X86.DecodeLast
 import VB64.X86.DecodeMain
+import VB64.X86.Avx
+import VB64.X86.DecodeAvx
 import VB64.Arm32.Mem
 import VB64.Arm32.Isa
 import VB64.Arm32.Code
