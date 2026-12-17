@@ -171,4 +171,8 @@ theorem rd32_leBytes (m : Mem) (a : BitVec 32) (v : BitVec 32) : rd32 (m.write a
   simp [leBytes]
   bv_decide
 
+theorem rd32_of_read {m : Mem} {a v : BitVec 32} (h : m.read a 4 = leBytes v 4) : rd32 m a = v := by
+  rw [rd32_congr (m' := m.write a (leBytes v 4)), rd32_leBytes]
+  rw [h]; have := Mem.read_write_same m a (leBytes v 4) (by simp); simpa using this.symm
+
 end VB64.X86_32
