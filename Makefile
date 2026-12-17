@@ -5,6 +5,12 @@ BUILD := build/$(ARCH)
 ifeq ($(ARCH),x86_64)
   TARGET := $(if $(filter Darwin,$(shell uname)),-arch x86_64,)
   ASM := asm/x86_64.S
+else ifeq ($(ARCH),armv7)
+  # ARMv7-A NEON, A32, hard-float. Off an ARMv7 host, run under qemu-arm.
+  CC := arm-linux-gnueabihf-gcc
+  TARGET := -march=armv7-a -mfpu=neon -mfloat-abi=hard
+  ASM := asm/armv7.S
+  RUN ?= $(if $(filter armv7%,$(shell uname -m)),,qemu-arm -L /usr/arm-linux-gnueabihf)
 else
   TARGET := $(if $(filter Darwin,$(shell uname)),-arch arm64,)
   ASM := asm/aarch64.S
@@ -29,9 +35,9 @@ $(BUILD):
 	mkdir -p $@
 
 test: $(BUILD)/test
-	$(BUILD)/test
+	$(RUN) $(BUILD)/test
 bench: $(BUILD)/bench
-	$(BUILD)/bench
+	$(RUN) $(BUILD)/bench
 
 proofs:
 	cd lean && lake build
