@@ -7,9 +7,9 @@ import VB64.Arm.Isa
     size_t    vb64_encode_neon(uint8_t *dst, const uint8_t *src, size_t n)
     ptrdiff_t vb64_decode_neon(uint8_t *dst, const uint8_t *src, size_t n)
 
-  Register roles: x0 dst cursor, x1 src cursor, x2 bytes remaining, x3 saved
-  dst, x4 `n mod 4`. These five are the only registers that steer addresses
-  or branches. x5..x17 and vector registers carry data. Only caller-saved
+  Register roles: x0 dst cursor, x1 src cursor, x2 bytes remaining. These
+  three are the only registers that steer addresses or branches. x3 (saved
+  dst), x5..x17 and vector registers carry data. Only caller-saved
   registers are written (no x18, x19+, v8..v15).
 -/
 
@@ -141,8 +141,8 @@ def decMain : P :=
   .block decLast
 
 def decodeBody : P :=
-  .seq (.block [addi 3 0 0, andm 4 2 2, movz 6 0, movz 12 0, movz 13 0, movi 25 0]) <|
-  .ite (.eqi 4 0) (.ite (.eqi 2 0) (.block []) decMain) (.block [movz 6 1])
+  .seq (.block [addi 3 0 0, movz 6 0, movz 12 0, movz 13 0, movi 25 0]) <|
+  .ite (.aligned4 2) (.ite (.eqi 2 0) (.block []) decMain) (.block [movz 6 1])
 
 /-- Branch-free result: length written, minus pads, or all ones on error. -/
 def decodeFinal : List Instr :=

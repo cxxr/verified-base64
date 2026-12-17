@@ -59,6 +59,8 @@ inductive Cond where
   /-- unsigned `xr ≥ imm` -/
   | geu (r : Reg) (imm : Nat)
   | eqi (r : Reg) (imm : Nat)
+  /-- `xr mod 4 = 0` -/
+  | aligned4 (r : Reg)
 
 def State.setX (s : State) (d : Reg) (val : BitVec 64) : State :=
   { s with x := fun r => if r = d then val else s.x r }
@@ -147,6 +149,7 @@ def leak : Instr → State → List Obs
 def test : Cond → State → Bool
   | .geu r imm, s => decide (BitVec.ofNat 64 imm ≤ s.x r)
   | .eqi r imm, s => s.x r == BitVec.ofNat 64 imm
+  | .aligned4 r, s => s.x r &&& 3 == 0
 
 def isa : Isa where
   State := State
@@ -212,11 +215,13 @@ def branchUnless (c : Cond) (target : String) : List String :=
   match c with
   | .geu r imm => [s!"cmp {xr r}, #{imm}", s!"b.lo {target}"]
   | .eqi r imm => [s!"cmp {xr r}, #{imm}", s!"b.ne {target}"]
+  | .aligned4 r => [s!"tst {xr r}, #3", s!"b.ne {target}"]
 
 def branchIf (c : Cond) (target : String) : List String :=
   match c with
   | .geu r imm => [s!"cmp {xr r}, #{imm}", s!"b.hs {target}"]
   | .eqi r imm => [s!"cmp {xr r}, #{imm}", s!"b.eq {target}"]
+  | .aligned4 r => [s!"tst {xr r}, #3", s!"b.eq {target}"]
 
 structure PState where
   n : Nat := 0

@@ -120,6 +120,9 @@ structure CTCert (M : Isa) where
   hI : ∀ i, okI i = true → ∀ s₁ s₂, pub s₁ = pub s₂ →
         M.leak i s₁ = M.leak i s₂ ∧ pub (M.step i s₁) = pub (M.step i s₂)
   hC : ∀ c, okC c = true → ∀ s₁ s₂, pub s₁ = pub s₂ → M.test c s₁ = M.test c s₂
+  /-- Instructions that never touch memory (allowed after the last access). -/
+  quiet : M.Instr → Bool
+  hQ : ∀ i, quiet i = true → ∀ s, M.leak i s = []
 
 namespace CTCert
 variable (K : CTCert M)
@@ -188,6 +191,51 @@ theorem noninterference {p : Prog M.Instr M.Cond} (hok : K.progOK p = true)
       obtain ⟨ht₂, hp₂⟩ := ihw hok' ew hp₁
       exact ⟨by rw [ht₁, ht₂], hp₂⟩
 
+theorem blockLeak_quiet : ∀ (is : List M.Instr), is.all K.quiet = true → ∀ s, M.blockLeak is s = []
+  | [], _, _ => rfl
+  | i :: is, h, s => by
+    simp only [List.all_cons, Bool.and_eq_true] at h
+    simp [blockLeak, K.hQ i h.1, blockLeak_quiet is h.2]
+
+/-- Noninterference for a program followed by a memory-free epilogue (which
+    may compute a data-dependent return value). -/
+theorem noninterference_final {p : Prog M.Instr M.Cond} {fin : List M.Instr}
+    (hok : K.progOK p = true) (hq : fin.all K.quiet = true)
+    {s₁ s₁' t₁ s₂ s₂' t₂} (e₁ : M.Exec (.seq p (.block fin)) s₁ s₁' t₁)
+    (e₂ : M.Exec (.seq p (.block fin)) s₂ s₂' t₂) (h : K.pub s₁ = K.pub s₂) : t₁ = t₂ := by
+  cases e₁ with | seq a b => cases e₂ with | seq c d =>
+  cases b; cases d
+  rw [K.blockLeak_quiet _ hq, K.blockLeak_quiet _ hq, (K.noninterference hok a c h).1]
+
 end CTCert
+
+/-! ## Invariants preserved by every instruction (e.g. callee-saved registers) -/
+
+def progAll (f : M.Instr → Bool) : Prog M.Instr M.Cond → Bool
+  | .block is => is.all f
+  | .seq p q => progAll f p && progAll f q
+  | .ite _ p q => progAll f p && progAll f q
+  | .while _ b => progAll f b
+
+theorem runBlock_preserves {α} (g : M.State → α) (f : M.Instr → Bool)
+    (hf : ∀ i, f i = true → ∀ s, g (M.step i s) = g s) :
+    ∀ (is : List M.Instr), is.all f = true → ∀ s, g (M.runBlock is s) = g s
+  | [], _, _ => rfl
+  | i :: is, h, s => by
+    simp only [List.all_cons, Bool.and_eq_true] at h
+    simp only [runBlock]; rw [runBlock_preserves g f hf is h.2, hf i h.1]
+
+theorem exec_preserves {α} (g : M.State → α) (f : M.Instr → Bool)
+    (hf : ∀ i, f i = true → ∀ s, g (M.step i s) = g s) {p : Prog M.Instr M.Cond}
+    (hp : progAll f p = true) {s s' t} (e : M.Exec p s s' t) : g s' = g s := by
+  induction e with
+  | block => exact runBlock_preserves g f hf _ (by simpa [progAll] using hp) _
+  | seq _ _ ih₁ ih₂ =>
+    simp only [progAll, Bool.and_eq_true] at hp; rw [ih₂ hp.2, ih₁ hp.1]
+  | iteT _ _ ih => simp only [progAll, Bool.and_eq_true] at hp; exact ih hp.1
+  | iteF _ _ ih => simp only [progAll, Bool.and_eq_true] at hp; exact ih hp.2
+  | whileF => rfl
+  | whileT _ _ _ ihb ihw => rw [ihw hp, ihb (by simpa [progAll] using hp)]
+
 end Isa
 end VB64

@@ -296,29 +296,28 @@ Lvb64_encode_neon_1:
 .globl SYM(vb64_decode_neon)
 SYM(vb64_decode_neon):
     add x3, x0, #0
-    and x4, x2, #3
     mov x6, #0
     mov x12, #0
     mov x13, #0
     movi v25.16b, #0
-    cmp x4, #0
-    b.ne Lvb64_decode_neon_6
+    tst x2, #3
+    b.ne Lvb64_decode_neon_5
     cmp x2, #0
-    b.ne Lvb64_decode_neon_8
-    b Lvb64_decode_neon_9
-Lvb64_decode_neon_8:
-    ldr q16, Lvb64_decode_neon_10+0
-    ldr q17, Lvb64_decode_neon_10+16
-    ldr q18, Lvb64_decode_neon_10+32
-    ldr q19, Lvb64_decode_neon_10+48
-    ldr q20, Lvb64_decode_neon_11+0
-    ldr q21, Lvb64_decode_neon_11+16
-    ldr q22, Lvb64_decode_neon_11+32
-    ldr q23, Lvb64_decode_neon_11+48
+    b.ne Lvb64_decode_neon_7
+    b Lvb64_decode_neon_8
+Lvb64_decode_neon_7:
+    ldr q16, Lvb64_decode_neon_9+0
+    ldr q17, Lvb64_decode_neon_9+16
+    ldr q18, Lvb64_decode_neon_9+32
+    ldr q19, Lvb64_decode_neon_9+48
+    ldr q20, Lvb64_decode_neon_10+0
+    ldr q21, Lvb64_decode_neon_10+16
+    ldr q22, Lvb64_decode_neon_10+32
+    ldr q23, Lvb64_decode_neon_10+48
     movi v24.16b, #64
-    b Lvb64_decode_neon_14
+    b Lvb64_decode_neon_13
 .p2align 4
-Lvb64_decode_neon_13:
+Lvb64_decode_neon_12:
     ld4 {v0.16b, v1.16b, v2.16b, v3.16b}, [x1], #64
     tbl v4.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v0.16b
     sub v26.16b, v0.16b, v24.16b
@@ -350,12 +349,12 @@ Lvb64_decode_neon_13:
     orr v2.16b, v2.16b, v7.16b
     st3 {v0.16b, v1.16b, v2.16b}, [x0], #48
     sub x2, x2, #64
-Lvb64_decode_neon_14:
+Lvb64_decode_neon_13:
     cmp x2, #68
-    b.hs Lvb64_decode_neon_13
-    b Lvb64_decode_neon_47
+    b.hs Lvb64_decode_neon_12
+    b Lvb64_decode_neon_46
 .p2align 4
-Lvb64_decode_neon_46:
+Lvb64_decode_neon_45:
     mov x17, #0
     ldrb w5, [x1, #0]
     mov x7, #0
@@ -573,9 +572,9 @@ Lvb64_decode_neon_46:
     add x0, x0, #3
     add x1, x1, #4
     sub x2, x2, #4
-Lvb64_decode_neon_47:
+Lvb64_decode_neon_46:
     cmp x2, #8
-    b.hs Lvb64_decode_neon_46
+    b.hs Lvb64_decode_neon_45
     ldrb w5, [x1, #3]
     sub x9, x5, #61
     mov x10, #61
@@ -818,11 +817,11 @@ Lvb64_decode_neon_47:
     strb w9, [x0, #1]
     strb w17, [x0, #2]
     add x0, x0, #3
-Lvb64_decode_neon_9:
-    b Lvb64_decode_neon_7
-Lvb64_decode_neon_6:
+Lvb64_decode_neon_8:
+    b Lvb64_decode_neon_6
+Lvb64_decode_neon_5:
     mov x6, #1
-Lvb64_decode_neon_7:
+Lvb64_decode_neon_6:
     ushr v26.16b, v25.16b, #7
     umaxv b26, v26.16b
     umov w7, v26.b[0]
@@ -837,13 +836,13 @@ Lvb64_decode_neon_7:
     orr x0, x0, x9
     ret
 .p2align 4
-Lvb64_decode_neon_10:
+Lvb64_decode_neon_9:
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x3e, 0xff, 0xff, 0xff, 0x3f
 .byte 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .p2align 4
-Lvb64_decode_neon_11:
+Lvb64_decode_neon_10:
 .byte 0xff, 0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xa, 0xb, 0xc, 0xd, 0xe
 .byte 0xf, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0xff, 0xff, 0xff, 0xff, 0xff
 .byte 0xff, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28
