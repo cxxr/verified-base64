@@ -41,6 +41,12 @@ def blockLeak : List M.Instr → M.State → List Obs
   | [], _ => []
   | i :: is, s => M.leak i s ++ blockLeak is (M.step i s)
 
+theorem runBlock_append (a b : List M.Instr) (s : M.State) :
+    M.runBlock (a ++ b) s = M.runBlock b (M.runBlock a s) := by
+  induction a generalizing s with
+  | nil => rfl
+  | cons i a ih => exact ih _
+
 inductive Exec : Prog M.Instr M.Cond → M.State → M.State → List Obs → Prop
   | block {is s} : Exec (.block is) s (M.runBlock is s) (M.blockLeak is s)
   | seq {p q s s₁ s₂ t₁ t₂} :

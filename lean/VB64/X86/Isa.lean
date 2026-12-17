@@ -169,7 +169,7 @@ def test : Cond → State → Bool
   | .eqi r imm, s => s.r r == BitVec.ofNat 64 imm
   | .aligned4 r, s => s.r r &&& 3 == 0
 
-def isa : Isa where
+abbrev isa : Isa where
   State := State
   Instr := Instr
   Cond := Cond

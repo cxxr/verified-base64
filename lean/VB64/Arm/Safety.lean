@@ -157,9 +157,9 @@ theorem setVs_v_of (s : State) (t : Reg) (vs : List V) (r : Reg)
   | cons v vs ih =>
     simp only [State.setVs]
     rw [ih]
-    · apply setV_v_ne; intro hr; apply h 0 (by simp); rw [hr]; simp [rAdd, Fin.ext_iff]
+    · apply setV_v_ne; intro hr; apply h 0 (by simp); rw [hr]; simp [rAdd]
     · intro j hj hr; apply h (j + 1) (by simp; omega); rw [← hr]
-      simp only [rAdd, Fin.ext_iff]; omega
+      simp only [rAdd, Fin.ext_iff, Fin.val_add, Fin.val_ofNat]; omega
 
 theorem step_x_frame (i : Instr) (s : State) (r : Reg) (h : writesX i ≠ some r) :
     (step i s).x r = s.x r := by

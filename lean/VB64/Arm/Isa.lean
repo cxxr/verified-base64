@@ -68,7 +68,7 @@ def State.setX (s : State) (d : Reg) (val : BitVec 64) : State :=
 def State.setV (s : State) (d : Reg) (val : V) : State :=
   { s with v := fun r => if r = d then val else s.v r }
 
-def rAdd (t : Reg) (j : Nat) : Reg := ⟨(t.val + j) % 32, Nat.mod_lt _ (by decide)⟩
+def rAdd (t : Reg) (j : Nat) : Reg := t + Fin.ofNat 32 j
 
 def lane (f : Byte → Byte → Byte) (a b : V) : V := fun i => f (a i) (b i)
 
@@ -89,7 +89,7 @@ def State.setVs (s : State) (t : Reg) : List V → State
 /-- Deinterleaving load of `k` registers: lane `i` of register `j` is byte `k*i + j`. -/
 def ldN (s : State) (k : Nat) (t n : Reg) : State :=
   let base := s.x n
-  let regs := (List.range k).map fun j => (fun i : Fin 16 => s.mem (base + BitVec.ofNat 64 (k * i.val + j)))
+  let regs := List.ofFn (n := k) fun j => (fun i : Fin 16 => s.mem (base + BitVec.ofNat 64 (k * i.val + j.val)))
   (s.setVs t regs).setX n (base + BitVec.ofNat 64 (16 * k))
 
 /-- Interleaving store of `k` registers. -/
@@ -151,7 +151,7 @@ def test : Cond → State → Bool
   | .eqi r imm, s => s.x r == BitVec.ofNat 64 imm
   | .aligned4 r, s => s.x r &&& 3 == 0
 
-def isa : Isa where
+abbrev isa : Isa where
   State := State
   Instr := Instr
   Cond := Cond
