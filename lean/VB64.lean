@@ -12,3 +12,4 @@ import VB64.MemLemmas
 import VB64.Arm.EncodeProof
 import VB64.Arm.EncodeMain
 import VB64.Arm.DecodeProof
+import VB64.Arm.DecodeLast
