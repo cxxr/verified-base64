@@ -1,17 +1,15 @@
 // Package vb64 wraps the verified base64 library through cgo.
 //
 // Verification covers the modeled assembly. The wrapper and C dispatch are
-// trusted. Keep src stable during each call. Build the static library with `make`
-// from the repository root (`make ARCH=x86_64` for amd64, `ARCH=armv7` for
-// arm, `ARCH=i686` for 386).
+// trusted. Keep src stable during each call.
+//
+// The C and assembly files in this directory are copies, because Go compiles
+// only what is inside the package. Edit the originals in the repository root,
+// then run `make sync-go`.
 package vb64
 
 /*
-#cgo CFLAGS: -I${SRCDIR}/../include
-#cgo arm64 LDFLAGS: ${SRCDIR}/../build/aarch64/libvb64.a
-#cgo amd64 LDFLAGS: ${SRCDIR}/../build/x86_64/libvb64.a
-#cgo arm LDFLAGS: ${SRCDIR}/../build/armv7/libvb64.a
-#cgo 386 LDFLAGS: ${SRCDIR}/../build/i686/libvb64.a
+#cgo arm CFLAGS: -march=armv7-a -mfpu=neon
 #include "vb64.h"
 */
 import "C"

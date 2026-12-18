@@ -1,5 +1,5 @@
 #!/bin/sh
-# Check both enable sites and reject both big-endian Arm build paths.
+# Check both enable sites and reject big-endian Arm and Windows builds.
 set -eu
 
 awk '
@@ -12,19 +12,23 @@ awk '
 ' asm/aarch64.S || { echo "missing DIT enable barrier" >&2; exit 1; }
 
 check_rejection() {
+  expected=$1
+  shift
   if output=$("$@" 2>&1); then
-    echo "accepted unsupported byte order with $*" >&2
+    echo "accepted unsupported target with $*" >&2
     exit 1
   fi
-  echo "$output" | grep -q 'vb64 requires little-endian' || {
+  echo "$output" | grep -q "$expected" || {
     echo "$output" >&2
     exit 1
   }
 }
 
 # Use the host preprocessor so the negative tests need no cross toolchain.
+endian_error='vb64 requires little-endian'
 for endian in __ARMEB__ __AARCH64EB__; do
-  check_rejection ${CC:-cc} -E -D"$endian" -Iinclude src/dispatch.c -o /dev/null
+  check_rejection "$endian_error" ${CC:-cc} -E -D"$endian" -Iinclude src/dispatch.c -o /dev/null
 done
-check_rejection ${CC:-cc} -E -D__arm__ -D__ARMEB__ asm/armv7.S -o /dev/null
-check_rejection ${CC:-cc} -E -D__aarch64__ -D__AARCH64EB__ asm/aarch64.S -o /dev/null
+check_rejection "$endian_error" ${CC:-cc} -E -D__arm__ -D__ARMEB__ asm/armv7.S -o /dev/null
+check_rejection "$endian_error" ${CC:-cc} -E -D__aarch64__ -D__AARCH64EB__ asm/aarch64.S -o /dev/null
+check_rejection 'vb64 does not support Windows' ${CC:-cc} -E -D_WIN32 -Iinclude src/dispatch.c -o /dev/null

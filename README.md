@@ -2,7 +2,7 @@
   <img src="docs/seal.png" width="148" alt="A seal balancing a golden 64 cube on its nose">
 </p>
 
-<h1 align="center">verified-b64</h1>
+<h1 align="center">verified-base64</h1>
 
 <p align="center">
   Strict Base64 for C, Go and Python. Handwritten assembly with proofs checked by Lean 4.
@@ -15,13 +15,13 @@ RFC 4648 alphabet.
 
 ## Try it
 
-Run the examples from the repository root on AArch64 or x86-64 with a C
-compiler that supports C11 atomics. The assembly ships with the source, so
-you can build without Lean. For ARMv7 and i686, see the [32-bit build instructions](IMPLEMENTATION.md#selecting-a-target).
+Run the examples from the repository root on AArch64 or x86-64 Linux or macOS
+with a C compiler that supports C11 atomics. The assembly ships with the
+source, so you can build without Lean. Windows isn't supported yet. For ARMv7 and i686, see the [32-bit build instructions](IMPLEMENTATION.md#selecting-a-target).
 
 ### Python
 
-In a CPython 3.9+ virtual environment, run `python3 -m pip install ./python`.
+In a CPython 3.9+ virtual environment, run `python3 -m pip install .`.
 
 ```python
 import vb64
@@ -74,7 +74,8 @@ package main
 
 import (
     "fmt"
-    "vb64"
+
+    vb64 "github.com/plaid/verified-base64/go"
 )
 
 func main() {
@@ -88,7 +89,6 @@ func main() {
 ```
 
 ```sh
-make
 (cd go && go run ../seal.go)
 ```
 
@@ -110,4 +110,4 @@ Run `make test` for native tests. With Lean installed through `elan`, run
 `make check-asm` to check the proofs and compare the generated assembly with
 the checked-in files.
 
-**[Implementation guide](IMPLEMENTATION.md)** · [Target support](IMPLEMENTATION.md#target-guide) · [Tests](IMPLEMENTATION.md#building-and-testing) · [Benchmarks](IMPLEMENTATION.md#performance)
+**[Implementation guide](IMPLEMENTATION.md)** · [Target support](IMPLEMENTATION.md#target-guide) · [Tests](IMPLEMENTATION.md#building-and-testing) · [Benchmarks](IMPLEMENTATION.md#performance) · [MIT license](LICENSE)

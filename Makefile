@@ -32,7 +32,7 @@ endif
 
 LIB_OBJS := $(BUILD)/asm.o $(BUILD)/dispatch.o
 
-.PHONY: all shared test test-tsan test-assembly bench go-test py-test proofs asm check-asm clean
+.PHONY: all shared test test-tsan test-assembly bench go-test sync-go check-go py-test proofs asm check-asm clean
 all: $(BUILD)/libvb64.a
 shared: $(SHARED)
 
@@ -69,9 +69,19 @@ GOARCH_x86_64 := amd64
 GOARCH_aarch64 := arm64
 GOARCH_armv7 := arm
 GOARCH_i686 := 386
-go-test: $(BUILD)/libvb64.a
+go-test: check-go
 	cd go && CGO_ENABLED=1 GOARCH=$(GOARCH_$(ARCH)) GOARM=7 CC="$(CC) $(TARGET)" \
 	  go test -count=1 $(if $(RUN),-exec "$(RUN)") ./...
+
+# Go compiles only the files inside its package, so go/ holds copies.
+GO_COPIES := include/vb64.h:go/vb64.h src/dispatch.c:go/dispatch.c \
+  asm/aarch64.S:go/vb64_arm64.S asm/x86_64.S:go/vb64_amd64.S \
+  asm/armv7.S:go/vb64_arm.S asm/i686.S:go/vb64_386.S
+sync-go:
+	$(foreach p,$(GO_COPIES),cp $(subst :, ,$(p)) &&) true
+check-go:
+	@$(foreach p,$(GO_COPIES),cmp $(subst :, ,$(p)) &&) true || \
+	  { echo "go/ has stale copies: run make sync-go" >&2; exit 1; }
 
 # Builds the CPython extension in place (no setuptools needed) and runs its tests.
 PYTHON ?= python3
@@ -88,6 +98,7 @@ proofs:
 	cd lean && lake build
 asm:
 	cd lean && lake build && lake exe emit ../asm
+	$(MAKE) sync-go
 # Fails if the checked-in assembly is not what the proven Lean programs print.
 check-asm:
 	cd lean && lake build && lake exe emit ../build/asm-check

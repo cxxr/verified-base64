@@ -22,5 +22,5 @@ the whole call. Synchronize native writers or use an immutable copy. The
 extension requires the GIL and no longer opts into free-threaded execution.
 The Python decoder branches on validity and output length.
 
-Install from this directory with `pip install .`, or build in place for the
-tests with `make py-test` from the repository root.
+From the repository root, install with `pip install .` or build in place and
+run the tests with `make py-test`.

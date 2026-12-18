@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="230" viewBox="0 0 880 230"
      role="img" aria-labelledby="title desc">
-  <title id="title">How verified-b64 builds from one source</title>
+  <title id="title">How verified-base64 builds from one source</title>
   <desc id="desc">The same 16 routines written as Lean data are checked by proofs and printed as assembly for AArch64, ARMv7, x86-64 and i686.</desc>
   <defs>
     <clipPath id="panel"><rect width="880" height="230" rx="22"/></clipPath>

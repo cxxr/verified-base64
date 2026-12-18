@@ -9,8 +9,10 @@ programs to the target printers to produce the four files in [asm/](asm/).
 This design follows [Verified Garbage](https://verified-garbage.dev/).
 
 The native build and Python packaging consume the checked-in assembly
-directly. Go links the native static library. If you edit a program and run
-only `make test`, you may still be testing the old assembly.
+directly. Go compiles only what is inside its package, so [go/](go/) holds
+copies of the header, dispatch and assembly. `make asm` refreshes them and
+`make check-go` compares them. If you edit a program and run only `make test`,
+you may still be testing the old assembly.
 
 ## Source map
 
@@ -20,7 +22,7 @@ only `make test`, you may still be testing the old assembly.
 | Instruction sequence or loop guard | Target `Code.lean` in the [target guide](#target-guide) | `EncodeMain.lean`, `DecodeMain.lean`, `Memory.lean` and `Safety.lean` |
 | New instruction or addressing mode | Target `Isa.lean` | `step`, `leak`, printer, register effects and memory footprint |
 | Execution or observation semantics | [Machine.lean](lean/VB64/Machine.lean) | [Access.lean](lean/VB64/Access.lean), [AccessRules.lean](lean/VB64/AccessRules.lean), [Effects.lean](lean/VB64/Effects.lean) |
-| Exported symbol or CPU selection | [Emit.lean](lean/Emit.lean), [dispatch.c](src/dispatch.c) | [C header](include/vb64.h), [Makefile](Makefile), [Python build](python/setup.py) |
+| Exported symbol or CPU selection | [Emit.lean](lean/Emit.lean), [dispatch.c](src/dispatch.c) | [C header](include/vb64.h), [Makefile](Makefile), [Python build](setup.py), `make sync-go` |
 | Language binding | [Go](go/vb64.go), [CPython](python/vb64/_vb64.c) | [Go tests](go/vb64_test.go), [Python tests](python/tests/test_vb64.py) |
 
 ### Changing a routine
@@ -35,9 +37,9 @@ only `make test`, you may still be testing the old assembly.
 3. Add a failing case to [Regression.lean](lean/VB64/Regression.lean) for a
    proof gap or to the runtime suite for a behavior change. Import new proof
    modules in [VB64.lean](lean/VB64.lean) so the default build checks them.
-4. Run `make asm` to rebuild the proofs and regenerate all four outputs.
-   Review `git diff -- asm/` and include the generated changes with the Lean
-   edits. Run `make check-asm`, then the [tests for each affected target](#building-and-testing).
+4. Run `make asm` to rebuild the proofs, regenerate all four outputs and copy
+   them into `go/`. Review `git diff -- asm/` and include the generated
+   changes with the Lean edits. Run `make check-asm`, then the [tests for each affected target](#building-and-testing).
 
 For a quick edit cycle, build an individual module from `lean/`, for example
 `lake build VB64.X86.Memory`. To review an existing checkout for assembly
@@ -321,10 +323,12 @@ with C11 atomics, an assembler and `ar`. The proof build uses `elan` and the
 | `make shared` | Build `libvb64.dylib` on macOS or `libvb64.so` on Linux in the same directory. |
 | `make proofs` | Run `lake build` under `lean/`, including the negative controls. |
 | `make check-asm` | Build the proofs, emit to a separate directory and compare all four sources. |
-| `make asm` | Regenerate the checked-in assembly after editing Lean. |
+| `make asm` | Regenerate the checked-in assembly after editing Lean, then run `make sync-go`. |
+| `make sync-go` | Copy the header, dispatch and assembly into `go/` after editing the originals. |
+| `make check-go` | Fail if those copies differ from the originals. |
 | `make test` | Run native differential tests, guard pages, concurrent first use and assembly checks. |
 | `make test-tsan` | Instrument C dispatch with ThreadSanitizer and rerun the first-use race where supported. |
-| `make go-test` | Build the archive, then run Go tests with cgo for the selected architecture. |
+| `make go-test` | Run `make check-go`, then the Go tests with cgo for the selected architecture. |
 | `make py-test` | Build the CPython extension in place and run the tests. Set `PYTHON` to choose an interpreter. |
 | `make bench` | Measure native throughput and print the selected implementation. |
 
@@ -356,10 +360,17 @@ make test ARCH=i686
 VB64_FORCE_SCALAR=1 qemu-i386 -L /usr/i686-linux-gnu build/i686/test
 ```
 
-The same `ARCH` selection works with `make go-test`. For normal `go build`
-or `go test` commands in [go/](go/), build the matching archive first.
-For Python, `python3 -m pip install ./python` compiles the extension,
-dispatch and host assembly together.
+The same `ARCH` selection works with `make go-test`. Normal `go build` and
+`go test` commands work in [go/](go/) without running `make` first.
+For Python, `python3 -m pip install .` compiles the extension, dispatch and
+host assembly together.
+
+Windows builds stop with an error. The x86-64 routines take System V
+arguments, which differ from the Windows calling convention.
+
+[The CI workflow](.github/workflows/ci.yml) checks the proofs and generated
+assembly, tests Linux and macOS on both 64-bit architectures, and runs the
+32-bit targets under QEMU.
 
 ### Regression coverage
 
@@ -371,7 +382,7 @@ dispatch and host assembly together.
   restoration from both initial settings and exercises plain NEON.
 - [The race test](tests/race.c) starts eight threads in a fresh process.
   [Assembly checks](tests/assembly.sh) test both DIT enable sites and
-  big-endian Arm rejection.
+  rejection of big-endian Arm and Windows builds.
 - [Go tests](go/vb64_test.go) compare with the standard library, account
   for its newline behavior and exercise integer limits and overlap.
   [Python tests](python/tests/test_vb64.py) move an invalid character between

@@ -1,11 +1,18 @@
 /* Runtime dispatch (tested, not proven). */
-#include "vb64.h"
-#include <stdatomic.h>
+
+/* The x86-64 assembly reads its arguments from the System V registers. A
+   Windows build would link, then use the wrong ones. */
+#if defined(_WIN32)
+#error "vb64 does not support Windows yet"
+#endif
 
 #if defined(__ARMEB__) || defined(__AARCH64EB__) || \
     (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
 #error "vb64 requires little-endian byte order"
 #endif
+
+#include "vb64.h"
+#include <stdatomic.h>
 
 static size_t encode_impl(uint8_t *dst, const uint8_t *src, size_t n);
 
