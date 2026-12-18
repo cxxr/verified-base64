@@ -1,0 +1,441 @@
+# Implementation guide
+
+[Quick start](README.md) · [Source map](#source-map) · [Buffer contract](#buffer-contract) · [Proofs](#reading-the-proofs) · [Targets](#target-guide) · [Trust boundary](#trust-boundary) · [Tests](#building-and-testing) · [Performance](#performance)
+
+**Edit the instructions in Lean.** Each target's `Code.lean` describes its
+routines as lists of instructions joined by branches and loops. Lean checks
+proofs about those programs. [Emit.lean](lean/Emit.lean) passes the same
+programs to the target printers to produce the four files in [asm/](asm/).
+This design follows [Verified Garbage](https://verified-garbage.dev/).
+
+The native build and Python packaging consume the checked-in assembly
+directly. Go links the native static library. If you edit a program and run
+only `make test`, you may still be testing the old assembly.
+
+## Source map
+
+| Change | Start here | Check alongside it |
+| --- | --- | --- |
+| Alphabet, padding or decoding rules | [Spec.lean](lean/VB64/Spec.lean) | [SpecProofs.lean](lean/VB64/SpecProofs.lean), [SpecBlocks.lean](lean/VB64/SpecBlocks.lean), [DecodeShared.lean](lean/VB64/DecodeShared.lean) |
+| Instruction sequence or loop guard | Target `Code.lean` in the [target guide](#target-guide) | `EncodeMain.lean`, `DecodeMain.lean`, `Memory.lean` and `Safety.lean` |
+| New instruction or addressing mode | Target `Isa.lean` | `step`, `leak`, printer, register effects and memory footprint |
+| Execution or observation semantics | [Machine.lean](lean/VB64/Machine.lean) | [Access.lean](lean/VB64/Access.lean), [AccessRules.lean](lean/VB64/AccessRules.lean), [Effects.lean](lean/VB64/Effects.lean) |
+| Exported symbol or CPU selection | [Emit.lean](lean/Emit.lean), [dispatch.c](src/dispatch.c) | [C header](include/vb64.h), [Makefile](Makefile), [Python build](python/setup.py) |
+| Language binding | [Go](go/vb64.go), [CPython](python/vb64/_vb64.c) | [Go tests](go/vb64_test.go), [Python tests](python/tests/test_vb64.py) |
+
+### Changing a routine
+
+1. Locate the symbol in [Emit.lean](lean/Emit.lean). Follow its program into
+   the target's `Code.lean`. For a new instruction, define its effects and
+   printed spelling together in `Isa.lean`.
+2. Update the block proofs in `EncodeProof.lean`, `DecodeProof.lean` or
+   `DecodeLast.lean`, then the loop invariants in the corresponding `*Main.lean`.
+   Check the [access widths](#loop-boundaries), trace and saved registers
+   even when the result bytes stay the same.
+3. Add a failing case to [Regression.lean](lean/VB64/Regression.lean) for a
+   proof gap or to the runtime suite for a behavior change. Import new proof
+   modules in [VB64.lean](lean/VB64.lean) so the default build checks them.
+4. Run `make asm` to rebuild the proofs and regenerate all four outputs.
+   Review `git diff -- asm/` and include the generated changes with the Lean
+   edits. Run `make check-asm`, then the [tests for each affected target](#building-and-testing).
+
+For a quick edit cycle, build an individual module from `lean/`, for example
+`lake build VB64.X86.Memory`. To review an existing checkout for assembly
+drift, run `make check-asm` **before** `make asm`. The former emits into
+`build/asm-check/` for comparison. The latter overwrites `asm/`.
+
+## Buffer contract
+
+The [C API](include/vb64.h) takes lengths in bytes. Keep the source stable
+and readable and the destination writable for its full capacity. The ranges
+must be disjoint. The Lean preconditions require each exclusive end to be
+strictly below the address-space limit.
+
+| Operation on `n` input bytes | Space to reserve | Return value |
+| --- | --- | --- |
+| `vb64_encode_checked(dst, capacity, src, n)` | `vb64_encoded_len(n)` | Bytes written, or `SIZE_MAX` on overflow or short capacity |
+| `vb64_encode(dst, src, n)` | Same, supplied by the caller | Bytes written, or `SIZE_MAX` on overflow |
+| `vb64_decode(dst, src, n)` | `VB64_DECODE_CAPACITY(n)` | Decoded length, or `-1` on invalid input |
+
+**Encode.** The result takes `4 × ceil(n / 3)` bytes with no terminating NUL.
+Check `vb64_encoded_len` or `VB64_ENCODED_LEN` for `SIZE_MAX` before allocating.
+Both compute in `size_t` even for a narrow argument. Inputs above
+`(SIZE_MAX / 4) * 3` fail before `n + 2` can overflow. A `uint32_t` input
+length of `0xc0000001` needs 4,294,967,300 output bytes on a 64-bit host.
+[The sizing test](tests/test.c) catches the old four-byte result.
+The checked entry point rejects short capacity before touching either buffer.
+
+**Decode.** Reserve `3 × floor(n / 4)` bytes. The final group may write three
+bytes before accounting for padding. For example, `Zg==` requires three
+writable bytes and returns one. Use only the returned prefix on success.
+Discard the destination on failure. The disjoint, nonwrapping ranges imply
+that the capacity fits a signed `ptrdiff_t` on every target (see `cap_bound`
+in [Regression.lean](lean/VB64/Regression.lean)).
+
+### Bindings
+
+- **[Go](go/vb64.go)** uses cgo. `Encode` and `Decode` check slice lengths
+  and overlap. `EncodedLen` panics for negative inputs or results larger
+  than `math.MaxInt`. `DecodedLenMax` gives the full decode capacity.
+  `EncodeToString` and `DecodeString` allocate their results. Invalid input
+  returns `ErrInvalid`, including CR and LF, which Go's standard decoder skips.
+- **[Python](python/README.md)** accepts contiguous bytes-like buffers and,
+  on decode, ASCII strings. Invalid Base64 raises `vb64.Error`, a subclass of
+  `binascii.Error`. At 64 KiB or more, the extension releases the GIL only for
+  exact `bytes` objects and ASCII strings on decode. A read-only view can still
+  have a writable alias. The extension requires the GIL. Synchronize native
+  writers separately or pass an immutable copy.
+
+## Reading the proofs
+
+### Specification and results
+
+[Spec.lean](lean/VB64/Spec.lean) defines padded RFC 4648 Base64 with the
+standard alphabet. It rejects malformed length, invalid characters, misplaced
+padding and nonzero discarded bits. [SpecProofs.lean](lean/VB64/SpecProofs.lean)
+proves both directions.
+
+- `decode_encode` gives `decode (encode x) = some x` for every byte string.
+- `encode_decode` gives `decode y = some x → encode x = y`. Consequently,
+  `decode_injective` rules out two distinct accepted encodings of the same bytes.
+
+[Machine.lean](lean/VB64/Machine.lean) defines `Isa.Exec p s u t` for a
+program `p` that starts in `s`, ends in `u` and produces observation trace `t`.
+`Terminates` adds existence of an execution satisfying a postcondition.
+
+Under `EncPre` or `DecPre` (the framed `EncPre32` or `DecPre32` on i686),
+`*_correct` proves termination and the following results.
+
+- Encoding returns the exact length. Final memory equals the initial memory
+  with the specified encoding written at the destination.
+- Decoding writes a bounded sequence. On success the specified output is a
+  prefix of that sequence and the return register holds its length. On error
+  the register contains all ones. Both outcomes satisfy the same size bound.
+- On i686 the final memory may also differ in the frame below the entry stack
+  pointer. The saved registers must still be restored.
+
+### Why check every instruction?
+
+[Regression.lean](lean/VB64/Regression.lean) prefixes the AArch64 encoder
+and decoder with a load one byte beyond the source and a store of that same
+byte. Final memory is unchanged by the prefix. Both added addresses depend
+only on public inputs. The original result, trace and register proofs all pass.
+
+The regression `probe_rejected` shows where the stronger contract catches
+this. `Isa.Checked` in [Access.lean](lean/VB64/Access.lean) checks a guard
+**before** every instruction, including the extra load. The regression also
+checks the store independently. These synthetic programs stay out of the
+generated assembly.
+
+To follow the safety argument for a real routine, read these layers in order.
+
+1. In the target's `Memory.lean`, `footprint` declares the base, offset,
+   direction and width of a memory instruction. `footprint_effect` ties the
+   declaration to `step`. A load depends only on its declared window and a
+   store performs one `Mem.write` of the declared length. `footprint_leak`
+   ties its address to the observation model.
+2. `Access.Model.allowed` checks the whole interval against the original
+   source, destination or permitted stack region. Natural-number arithmetic
+   catches wraparound. Immutable literal loads must fit the table payload.
+3. `verify_sound` proves the block checker sound. It tracks remaining read
+   and write capacity, the length counter and stack depth. `motion_sound`
+   relates register updates to each instruction. [AccessRules.lean](lean/VB64/AccessRules.lean)
+   composes blocks, loops, tails and error paths.
+4. Each `*_safe` theorem gives a checked execution with the same result
+   and trace as the original execution. [Effects.lean](lean/VB64/Effects.lean)
+   defines the caller's byte permissions. `Access.Model.checked_terminates`
+   combines the mapping assumptions, correctness and safety to recover the
+   same postcondition with permissions enforced at each machine address.
+
+### Loop boundaries
+
+A loop guard must cover every byte touched. The AVX2 encoder in
+[X86/Code.lean](lean/VB64/X86/Code.lean) loads 16 bytes at offsets 0, 12,
+24 and 36. The last load reaches byte 51. The loop consumes 48 input bytes
+but needs **52 bytes** remaining. The four extra bytes stay available to
+the next iteration or tail.
+
+| Encode path | Minimum bytes remaining | Input consumed | Output written |
+| --- | ---: | ---: | ---: |
+| AArch64 NEON | 48 | 48 | 64 |
+| AArch64 `encVec12` | 16 | 12 | 16 |
+| ARMv7 NEON | 24 | 24 | 32 |
+| x86-64 AVX2 | 52 | 48 | 64 |
+| x86-64 SSSE3 | 28 | 24 | 32 |
+| i686 SSSE3 | 16 | 12 | 16 |
+
+Decode reserves the last four characters for padding and trailing-bit checks.
+The minimum includes that reservation.
+
+| Decode path | Minimum bytes remaining | Input consumed | Output written |
+| --- | ---: | ---: | ---: |
+| AArch64 NEON | 68 | 64 | 48 |
+| ARMv7 NEON or x86-64 AVX2 | 36 | 32 | 24 |
+| x86-64 or i686 SSSE3 | 20 | 16 | 12 |
+| Single group before the final group | 8 | 4 | 3 |
+
+### Branch and address traces
+
+`*_ct` compares two executions of the same modeled routine. With equal public
+arguments (source address, destination address and length), both take the same
+branches and report the same data addresses even when the bytes differ.
+DIT variants also fix the incoming DIT bit. The i686 comparison fixes ESP and
+the three argument words. Vector lookups use registers (`tbl`, `tbx`, `vtbl`,
+`vtbx`, `pshufb`). The decoder computes its result without a data-dependent branch.
+
+The trace omits fixed literal loads, elapsed time, speculation and the return
+value. The Go decoder branches on validity. The Python decoder also handles
+output length and raises exceptions.
+
+## Target guide
+
+All four targets require little-endian byte order. Each symbol suffix
+identifies an encoder and decoder pair. Inside a namespace, append
+`_correct`, `_ct`, `_abi` or `_safe` to a routine name to find its theorem. ARMv7 uses the `Armv7` suffix
+only for the first three families. For example, the decoder has
+`decodeArmv7_correct` and `decode_safe`.
+
+| Target | Symbols after `vb64_encode_` or `vb64_decode_` | Lean namespace and program names |
+| --- | --- | --- |
+| [AArch64](lean/VB64/Arm/Code.lean) | `neon`, `neon_dit` | `VB64.Arm` — `encode`, `decode`, `encodeDit`, `decodeDit` |
+| [ARMv7-A](lean/VB64/Arm32/Code.lean) | `armv7_neon` | `VB64.Arm32` — `encode`, `decode` |
+| [x86-64](lean/VB64/X86/Code.lean) | `avx2`, `ssse3`, `x64` | `VB64.X86` — `encodeAvx2`, `encodeSsse3`, `encodeScalar` and decode counterparts |
+| [i686](lean/VB64/X86_32/Code.lean) | `i686_ssse3`, `i686` | `VB64.X86_32` — `encodeSsse3`, `encodeScalar` and decode counterparts |
+
+[dispatch.c](src/dispatch.c) selects the implementation. Query it with
+`vb64_impl()`, `vb64.Impl()` in Go or `vb64.impl()` in Python. On targets
+with runtime selection, concurrent probes publish one integer with an atomic
+compare-and-exchange. Set any test overrides before the first call and start
+a fresh process to change the selection.
+
+### AArch64
+
+[Model](lean/VB64/Arm/Isa.lean) · [Encode](lean/VB64/Arm/EncodeMain.lean) · [Decode](lean/VB64/Arm/DecodeMain.lean) · [Memory](lean/VB64/Arm/Memory.lean) · [Trace and ABI](lean/VB64/Arm/Safety.lean) · [DIT](lean/VB64/Arm/Dit.lean)
+
+AAPCS64 passes `dst`, `src` and `n` in `x0–x2` and returns the result in `x0`.
+The routines preserve `x18–x30` and all of `v8–v15`. The encoder follows its
+48-byte loop with `encVec12` and reuses `encCore` for the last groups.
+
+When macOS reports `hw.optional.arm.FEAT_DIT` or Linux reports `HWCAP_DIT`,
+dispatch chooses the data-independent timing (DIT) variants. Other systems
+and failed probes use plain NEON. The wrapper reads the caller's DIT bit into
+`x4`, enables DIT if needed and restores the bit on return. `encodeDit_dit`
+and `decodeDit_dit` show the body starts with DIT enabled. `encode_keepsDit`
+and `decode_keepsDit` show it stays enabled throughout. The printer emits
+`dsb nsh` and `isb` after enabling DIT. The model tracks the bit, while
+[the assembly test](tests/assembly.sh) checks the barrier sequence.
+
+### ARMv7-A
+
+[Model](lean/VB64/Arm32/Isa.lean) · [Encode](lean/VB64/Arm32/EncodeMain.lean) · [Decode](lean/VB64/Arm32/DecodeMain.lean) · [Memory](lean/VB64/Arm32/Memory.lean) · [Trace and ABI](lean/VB64/Arm32/Safety.lean)
+
+The A32 hard-float build assumes **NEON is available** without a runtime check.
+AAPCS passes the arguments in `r0–r2` and returns the result in `r0`. The
+routines use no stack, preserve `r4–r11`, `sp`, `lr` and `d8–d15`, and return
+with `bx lr`. Single-group loads and stores operate on lane zero. The model
+uses [32-bit memory](lean/VB64/Arm32/Mem.lean).
+
+### x86-64
+
+[Model](lean/VB64/X86/Isa.lean) · [Encode](lean/VB64/X86/EncodeMain.lean) · [Decode](lean/VB64/X86/DecodeMain.lean) · [AVX2 encode](lean/VB64/X86/Avx.lean) · [AVX2 decode](lean/VB64/X86/DecodeAvx.lean) · [Memory](lean/VB64/X86/Memory.lean) · [Trace and ABI](lean/VB64/X86/Safety.lean)
+
+System V AMD64 passes the arguments in `rdi`, `rsi` and `rdx` and returns the
+result in `rax`. The routines preserve `rbx`, `rbp`, `rsp` and `r12–r15`.
+Dispatch prefers AVX2, then SSSE3, then scalar. AVX2 selection also requires
+SSSE3, AVX, OSXSAVE and XCR0 bits 1 and 2 so the OS saves XMM and YMM state.
+
+The AVX2 paths process two 128-bit halves using the same lane operations as
+SSSE3. Legacy SSE instructions preserve the upper half in the model. After
+the AVX2 loop, `vzeroupper` precedes the SSSE3 loop and scalar tail. See
+[Vec.lean](lean/VB64/X86/Vec.lean) and [DecodeSse.lean](lean/VB64/X86/DecodeSse.lean)
+for the shared vector reasoning.
+
+### i686
+
+[Model](lean/VB64/X86_32/Isa.lean) · [Encode](lean/VB64/X86_32/EncodeMain.lean) · [Decode](lean/VB64/X86_32/DecodeMain.lean) · [Memory](lean/VB64/X86_32/Memory.lean) · [Trace](lean/VB64/X86_32/Safety.lean) · [ABI](lean/VB64/X86_32/Abi.lean)
+
+System V i386 passes the three arguments on the stack and returns the result
+in `eax`. Dispatch chooses SSSE3 when available, otherwise scalar. To keep
+the SSSE3 code position independent without RIP-relative addressing, the
+prologue builds constant tables with `push imm32` and reads them with
+`movdqu` relative to ESP.
+
+Both buffers must be disjoint from `[esp − F, esp + 16)` at entry.
+`F` is 160 bytes for SSSE3 encode, 144 for SSSE3 decode and 16 for scalar.
+Only the frame below the original ESP is writable stack space. The routine
+restores `ebx`, `esi`, `edi`, `ebp` and `esp`. [Frame.lean](lean/VB64/X86_32/Frame.lean)
+and [Wrap.lean](lean/VB64/X86_32/Wrap.lean) connect the stack setup and
+teardown to the body proofs.
+
+### Return addresses
+
+Preserving the stack pointer alone leaves a gap. The `return_slot` regression
+sets the x86-64 destination equal to RSP. Encoding six zero bytes correctly
+writes eight `A` characters over the saved return address.
+
+The x86 `*_call_safe` theorems also prove preservation of the saved word.
+On x86-64, `ReturnSlot` requires eight nonwrapping bytes at entry RSP
+disjoint from the output. The i686 frame conditions already protect its
+four-byte slot. Given read permission, `ReturnSafe.ret_checked` models the
+printer's final `ret` separately, proving a permitted read, the original
+target word and a stack pointer advanced by one word. Arm returns through
+a preserved link register.
+
+## Trust boundary
+
+| Layer | What a reviewer must check |
+| --- | --- |
+| Specification | The alphabet, bit order, padding and rejection rules in [Spec.lean](lean/VB64/Spec.lean) match the intended protocol. |
+| Machine model | `Exec`, observations, permissions, instruction semantics and byte-addressed memory match the relevant hardware behavior. See [64-bit memory](lean/VB64/Mem.lean) and the separate [ARMv7](lean/VB64/Arm32/Mem.lean) and [i686](lean/VB64/X86_32/Mem.lean) definitions. |
+| Translation | The printers, assembler and linker preserve instruction meaning, labels and literal layout. `make check-asm` checks source equality only. |
+| Environment | The caller provides mapped buffers, stack, executable code and a valid return target. Literal pools are separate immutable data in Lean. Real alignment, placement and separation from writable regions are assumptions. |
+| Runtime | The ABI, CPU feature checks, C glue and bindings agree with the model. The trace results do not bound instruction latency or speculative execution. |
+
+Lean's kernel checks the proofs. The 16 routine `*_safe` proofs use only
+`propext`, `Classical.choice` and `Quot.sound`. Some functional proofs and
+the x86 call proofs that reuse them depend on compiled `bv_decide` LRAT
+checking, visible as `_native.bv_decide.ax_*`. This adds the Lean compiler to
+the trusted base. To inspect a specific theorem, run `make proofs` and put
+the following in a temporary Lean file.
+
+```lean
+import VB64
+
+#print axioms VB64.X86.encodeAvx2_safe
+#print axioms VB64.X86.encodeAvx2_call_safe
+```
+
+Run `lake env lean /path/to/file.lean` from `lean/`. For kernel replay of the
+project modules, run `lake env leanchecker -v VB64` there. Replay retains the
+compiled checker dependencies.
+
+## Building and testing
+
+Run `make` targets from the repository root. Native builds need a C compiler
+with C11 atomics, an assembler and `ar`. The proof build uses `elan` and the
+[repository's pinned Lean version](lean/lean-toolchain).
+
+| Command | Purpose |
+| --- | --- |
+| `make` | Build `build/<arch>/libvb64.a` from the checked-in assembly and C dispatch. |
+| `make shared` | Build `libvb64.dylib` on macOS or `libvb64.so` on Linux in the same directory. |
+| `make proofs` | Run `lake build` under `lean/`, including the negative controls. |
+| `make check-asm` | Build the proofs, emit to a separate directory and compare all four sources. |
+| `make asm` | Regenerate the checked-in assembly after editing Lean. |
+| `make test` | Run native differential tests, guard pages, concurrent first use and assembly checks. |
+| `make test-tsan` | Instrument C dispatch with ThreadSanitizer and rerun the first-use race where supported. |
+| `make go-test` | Build the archive, then run Go tests with cgo for the selected architecture. |
+| `make py-test` | Build the CPython extension in place and run the tests. Set `PYTHON` to choose an interpreter. |
+| `make bench` | Measure native throughput and print the selected implementation. |
+
+### Selecting a target
+
+Use `ARCH=aarch64` or `ARCH=x86_64` for the 64-bit builds. The Makefile
+normalizes `arm64` to `aarch64`. On Apple silicon, the following commands
+exercise the x86-64 build under Rosetta.
+
+```sh
+make test ARCH=x86_64
+VB64_FORCE_SCALAR=1 build/x86_64/test
+VB64_FORCE_SSSE3=1 build/x86_64/test
+ROSETTA_ADVERTISE_AVX=1 build/x86_64/test
+```
+
+The `VB64_FORCE_*` settings cap the selected instruction set. Check the
+implementation name in the output. The Rosetta setting allows AVX
+advertisement where supported. Native x86 performance requires native hardware.
+
+Use explicit `ARCH` values for 32-bit Linux. The build expects
+`arm-linux-gnueabihf-gcc` or `i686-linux-gnu-gcc`. Off target, the
+[Makefile](Makefile) runs the binaries under QEMU with the matching sysroot.
+Override `RUN` to supply another runner.
+
+```sh
+make test ARCH=armv7
+make test ARCH=i686
+VB64_FORCE_SCALAR=1 qemu-i386 -L /usr/i686-linux-gnu build/i686/test
+```
+
+The same `ARCH` selection works with `make go-test`. For normal `go build`
+or `go test` commands in [go/](go/), build the matching archive first.
+For Python, `python3 -m pip install ./python` compiles the extension,
+dispatch and host assembly together.
+
+### Regression coverage
+
+- [The C suite](tests/test.c) checks RFC vectors, malformed input, 20,000
+  randomized and boundary cases with corruptions, and all 256 byte values
+  substituted at each position of two eight-byte templates. Read-only source
+  pages catch writes even if they restore the original value. Guard pages
+  catch accesses past either buffer. On DIT hardware the suite also checks
+  restoration from both initial settings and exercises plain NEON.
+- [The race test](tests/race.c) starts eight threads in a fresh process.
+  [Assembly checks](tests/assembly.sh) test both DIT enable sites and
+  big-endian Arm rejection.
+- [Go tests](go/vb64_test.go) compare with the standard library, account
+  for its newline behavior and exercise integer limits and overlap.
+  [Python tests](python/tests/test_vb64.py) move an invalid character between
+  the ends of a mutable buffer, always inserting the new one first. Both the
+  bytearray and a read-only view must be rejected throughout.
+- [Lean regressions](lean/VB64/Regression.lean) cover the one-past-end probe,
+  return-slot alias, short vector windows, truncated literals, stack boundaries
+  and length arithmetic.
+
+## Performance
+
+These historical measurements predate the atomic dispatch and DIT barrier
+changes. Use `make bench` for a current result. [The benchmark](bench/bench.c)
+reports input GB/s using the fastest of five trials per size. Rows use the
+original binary size. Decode throughput counts the encoded bytes it reads.
+
+### Apple M5 Pro
+
+The NEON measurements use plain NEON or DIT already enabled at entry.
+The C comparison uses [the table-driven reference](tests/ref.h).
+
+| bytes | encode NEON | encode ref | decode NEON | decode ref |
+|---:|---:|---:|---:|---:|
+| 16 | 5.8 | 4.3 | 0.66 | 0.51 |
+| 64 | 14.4 | 4.4 | 2.3 | 0.45 |
+| 256 | 20.6 | 4.2 | 6.6 | 0.41 |
+| 4 KiB | 24.3 | 4.3 | 15.7 | 0.37 |
+| 1 MiB | 24.5 | 4.4 | 17.1 | 0.38 |
+
+When DIT was off at entry, enabling and restoring it added about 25 ns per
+call in the original measurements. The extra cost was most visible on short
+inputs. A caller with DIT already enabled skips both writes and the enable
+barrier.
+
+| bytes | encode, DIT off at entry | encode, DIT on at entry | decode, DIT off at entry | decode, DIT on at entry |
+|---:|---:|---:|---:|---:|
+| 16 | 0.57 | 5.8 | 0.41 | 0.65 |
+| 64 | 2.2 | 14.4 | 1.5 | 2.3 |
+| 256 | 7.1 | 20.9 | 4.9 | 7.0 |
+| 1 KiB | 14.8 | 23.6 | 10.6 | 12.9 |
+| 4 KiB | 21.3 | 24.5 | 14.9 | 15.9 |
+| 1 MiB | 24.7 | 23.8 | 17.2 | 17.0 |
+
+### Intel Xeon Platinum 8375C
+
+Ice Lake at 2.9 GHz. On this machine AVX2 led SSSE3 at each measured size.
+
+| bytes | encode AVX2 | encode SSSE3 | decode AVX2 | decode SSSE3 |
+|---:|---:|---:|---:|---:|
+| 256 | 3.7 | 3.0 | 4.7 | 4.2 |
+| 4 KiB | 12.6 | 7.7 | 12.1 | 8.8 |
+| 64 KiB | 14.8 | 8.6 | 13.4 | 9.4 |
+| 1 MiB | 12.8 | 8.6 | 13.2 | 9.4 |
+
+### Binding overhead on the M5 Pro
+
+- **Go.** At 16 bytes, cgo overhead limited encoding to 0.69 GB/s versus
+  2.6 GB/s for the standard library. The crossover was around 256 bytes.
+  At 1 MiB, encode and decode reached 22.5 and 16.3 GB/s versus 3.5 and
+  4.8 GB/s. Run `go test -bench .` in `go/` after building the native library.
+- **Python.** Encoding 16 bytes took 27 ns versus 48 ns for
+  `binascii.b2a_base64`. From 64 KiB, encode and decode reached about
+  24.5 and 17.2 GB/s versus 4.6 and 6.0 GB/s for `binascii`.
+
+A possible optimization is to adapt the AArch64 `encVec12` approach to
+decoding and to other encoders. Any new short-input path needs its own
+load-width checks and tail proofs.
