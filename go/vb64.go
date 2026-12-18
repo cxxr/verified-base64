@@ -1,7 +1,7 @@
 // Package vb64 wraps the verified base64 library through cgo.
 //
-// Only the assembly routines are proven; this wrapper and the C dispatch are
-// trusted, so they stay minimal. Build the static library first with `make`
+// Verification covers the modeled assembly. The wrapper and C dispatch are
+// trusted. Keep src stable during each call. Build the static library with `make`
 // from the repository root (`make ARCH=x86_64` for amd64, `ARCH=armv7` for
 // arm, `ARCH=i686` for 386).
 package vb64
@@ -18,21 +18,28 @@ import "C"
 
 import (
 	"errors"
+	"math"
 	"unsafe"
 )
 
 // ErrInvalid is returned when the input is not strict RFC 4648 padded base64.
 var ErrInvalid = errors.New("vb64: invalid base64 input")
 
-// EncodedLen returns the length of the encoding of n bytes.
-func EncodedLen(n int) int { return (n + 2) / 3 * 4 }
+// EncodedLen panics if n is negative or the encoded length cannot fit in an int.
+func EncodedLen(n int) int {
+	if n < 0 || n > (math.MaxInt/4)*3 {
+		panic("vb64: invalid input length")
+	}
+	return (n + 2) / 3 * 4
+}
 
 // DecodedLenMax returns the destination capacity Decode needs for n characters.
 func DecodedLenMax(n int) int { return n / 4 * 3 }
 
 // Encode writes the padded base64 encoding of src to dst and returns
-// EncodedLen(len(src)). It panics if dst is too short or overlaps src.
-// It runs in constant time in the contents of src.
+// EncodedLen(len(src)). It panics if the length overflows int, dst is too
+// short or the output overlaps src.
+// The assembly's branches and addresses are independent of src contents.
 func Encode(dst, src []byte) int {
 	need := EncodedLen(len(src))
 	if len(dst) < need {
@@ -53,7 +60,8 @@ func EncodeToString(src []byte) string {
 // written. Non-alphabet characters (including whitespace), bad padding and
 // non-zero trailing bits are rejected with ErrInvalid; dst contents are then
 // unspecified. It panics if dst is shorter than DecodedLenMax(len(src)) or
-// overlaps src. It runs in constant time in the contents of src.
+// overlaps src. The assembly's branches and addresses are independent of src
+// contents. This wrapper branches on the public success/failure result.
 func Decode(dst, src []byte) (int, error) {
 	capacity := DecodedLenMax(len(src))
 	if len(dst) < capacity {

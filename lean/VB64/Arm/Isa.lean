@@ -240,7 +240,9 @@ def printInstr (lbl : String) : Instr → List String × List String
   | .insw d n => ([s!"fmov s{d.val}, {wr n}"], [])
   | .umovw d n => ([s!"fmov {wr d}, s{n.val}"], [])
   | .mrsDit d => ([s!"mrs {xr d}, S3_3_C4_C2_5"], [])
-  | .ditSet b => ([if b then ".inst 0xd503415f // msr DIT, #1" else ".inst 0xd503405f // msr DIT, #0"], [])
+  -- The portable speculation barrier works even when FEAT_SB is absent.
+  | .ditSet true => ([".inst 0xd503415f // msr DIT, #1", "dsb nsh", "isb"], [])
+  | .ditSet false => ([".inst 0xd503405f // msr DIT, #0"], [])
 
 /-- Branch to `target` when the condition is false. -/
 def branchUnless (c : Cond) (target : String) : List String :=

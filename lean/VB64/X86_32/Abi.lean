@@ -12,34 +12,7 @@ set_option linter.all false
 
 namespace VB64.X86_32
 
-theorem exec_det {M : Isa} {p : Prog M.Instr M.Cond} {s s₁ s₂ : M.State} {t₁ t₂ : List Obs}
-    (h₁ : M.Exec p s s₁ t₁) (h₂ : M.Exec p s s₂ t₂) : s₁ = s₂ := by
-  induction h₁ generalizing s₂ t₂ with
-  | block => cases h₂; rfl
-  | seq _ _ ih1 ih2 =>
-    cases h₂ with
-    | seq f1 f2 => cases ih1 f1; exact ih2 f2
-  | iteT hc _ ih =>
-    cases h₂ with
-    | iteT _ f => exact ih f
-    | iteF hc' _ => rw [hc] at hc'; cases hc'
-  | iteF hc _ ih =>
-    cases h₂ with
-    | iteT hc' _ => rw [hc] at hc'; cases hc'
-    | iteF _ f => exact ih f
-  | whileF hc =>
-    cases h₂ with
-    | whileF _ => rfl
-    | whileT hc' _ _ => rw [hc] at hc'; cases hc'
-  | whileT hc _ _ ih1 ih2 =>
-    cases h₂ with
-    | whileF hc' => rw [hc] at hc'; cases hc'
-    | whileT _ f1 f2 => cases ih1 f1; exact ih2 f2
-
-theorem of_terminates {M : Isa} {p : Prog M.Instr M.Cond} {s s' : M.State} {t : List Obs} {Q : M.State → Prop}
-    (h : M.Terminates p s Q) (e : M.Exec p s s' t) : Q s' := by
-  obtain ⟨s'', t'', e', q⟩ := h
-  rw [exec_det e e']; exact q
+export VB64.Isa (exec_det of_terminates)
 
 /-- `vb64_encode_i686_ssse3` restores ebx, esi, edi, ebp and esp. -/
 theorem encodeSsse3_abi {s s' t} (hp : EncPre32 encTbls s) (e : isa.Exec encodeSsse3 s s' t) :

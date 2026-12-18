@@ -332,9 +332,9 @@ theorem decodeWith_correct (main : P) (s₀ : State) (hp : DecPre s₀)
     rw [hnone]
     exact ⟨0, by rw [b6]; decide⟩
 
-/-- Functional correctness of the scalar x86-64 decoder. It terminates; it
-    writes only within the destination's capacity `n / 4 * 3`; on valid input
-    it writes the spec's decoding at dst and returns its length; on invalid
+/-- Functional correctness of the scalar x86-64 decoder. Its final memory
+    differs only within the destination's capacity `n / 4 * 3`. On valid input it
+    writes the spec's decoding at dst and returns its length. On invalid
     input (`VB64.decode` gives `none`) it returns all ones (-1). -/
 theorem decodeScalar_correct (s₀ : State) (hp : DecPre s₀) :
     isa.Terminates decodeScalar s₀ (fun s' =>

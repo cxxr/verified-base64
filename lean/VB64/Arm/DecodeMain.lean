@@ -416,10 +416,10 @@ theorem test_aligned4 {s : State} {m : Nat} (hm : m < 2 ^ 64) (h : s.x 2 = BitVe
   · have : ¬ (BitVec.ofNat 64 m &&& 3#64 = 0#64) := fun h => e (this.mp h)
     simp [e, this]
 
-/-- Functional correctness of `vb64_decode_neon`. It terminates; it writes only
-    within the destination's capacity `n / 4 * 3`; on valid input it writes the
-    spec's decoding at dst and returns its length; on invalid input
-    (`VB64.decode` gives `none`) it returns all ones (-1). -/
+/-- Functional correctness of `vb64_decode_neon`. Its final memory
+    differs only within the destination's capacity `n / 4 * 3`. On valid input it
+    writes the spec's decoding at dst and returns its length. On invalid
+    input (`VB64.decode` gives `none`) it returns all ones (-1). -/
 theorem decode_correct (s₀ : State) (hp : DecPre s₀) :
     isa.Terminates decode s₀ (fun s' =>
       ∃ W : List Byte, W.length ≤ (s₀.x 2).toNat / 4 * 3 ∧ s'.mem = s₀.mem.write (s₀.x 0) W ∧

@@ -51,3 +51,8 @@ import VB64.X86_32.DecodeSse
 import VB64.X86_32.DecodeLast
 import VB64.X86_32.DecodeMain
 import VB64.X86_32.Abi
+import VB64.Arm.Memory
+import VB64.Arm32.Memory
+import VB64.X86.Memory
+import VB64.X86_32.Memory
+import VB64.Regression

@@ -5,8 +5,8 @@
   Each ISA supplies a state, instructions, branch conditions, a step function
   and a leakage function. `Exec p s s' t` says that running `p` from `s`
   terminates in `s'` and the attacker observes `t`: every branch outcome and
-  every memory address touched. Proving `∃ s' t, Exec p s s' t` proves
-  termination without faults, since `Exec` has no faulting rule.
+  the base addresses reported by the ISA. Exec uses total memory. Termination
+  alone says nothing about bounds. See Access.lean for checked execution.
 -/
 
 namespace VB64
@@ -242,6 +242,35 @@ theorem exec_preserves {α} (g : M.State → α) (f : M.Instr → Bool)
   | iteF _ _ ih => simp only [progAll, Bool.and_eq_true] at hp; exact ih hp.2
   | whileF => rfl
   | whileT _ _ _ ihb ihw => rw [ihw hp, ihb (by simpa [progAll] using hp)]
+
+theorem exec_det {M : Isa} {p : Prog M.Instr M.Cond} {s s₁ s₂ : M.State} {t₁ t₂ : List Obs}
+    (h₁ : M.Exec p s s₁ t₁) (h₂ : M.Exec p s s₂ t₂) : s₁ = s₂ := by
+  induction h₁ generalizing s₂ t₂ with
+  | block => cases h₂; rfl
+  | seq _ _ ih1 ih2 =>
+    cases h₂ with
+    | seq f1 f2 => cases ih1 f1; exact ih2 f2
+  | iteT hc _ ih =>
+    cases h₂ with
+    | iteT _ f => exact ih f
+    | iteF hc' _ => rw [hc] at hc'; cases hc'
+  | iteF hc _ ih =>
+    cases h₂ with
+    | iteT hc' _ => rw [hc] at hc'; cases hc'
+    | iteF _ f => exact ih f
+  | whileF hc =>
+    cases h₂ with
+    | whileF _ => rfl
+    | whileT hc' _ _ => rw [hc] at hc'; cases hc'
+  | whileT hc _ _ ih1 ih2 =>
+    cases h₂ with
+    | whileF hc' => rw [hc] at hc'; cases hc'
+    | whileT _ f1 f2 => cases ih1 f1; exact ih2 f2
+
+theorem of_terminates {M : Isa} {p : Prog M.Instr M.Cond} {s s' : M.State} {t : List Obs} {Q : M.State → Prop}
+    (h : M.Terminates p s Q) (e : M.Exec p s s' t) : Q s' := by
+  obtain ⟨s'', t'', e', q⟩ := h
+  rw [exec_det e e']; exact q
 
 end Isa
 end VB64

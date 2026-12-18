@@ -3,11 +3,29 @@ package vb64
 import (
 	"bytes"
 	"encoding/base64"
+	"math"
 	"math/rand"
 	"testing"
 )
 
 var std = base64.StdEncoding.Strict()
+
+func TestEncodedLenLimits(t *testing.T) {
+	const limit = (math.MaxInt / 4) * 3
+	if got := EncodedLen(limit); got != math.MaxInt-3 {
+		t.Fatalf("largest input returned %d", got)
+	}
+	for _, n := range []int{-1, limit + 1, math.MaxInt - 1, math.MaxInt} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("EncodedLen(%d) did not panic", n)
+				}
+			}()
+			EncodedLen(n)
+		}()
+	}
+}
 
 func TestVectors(t *testing.T) {
 	for _, v := range []struct{ in, out string }{

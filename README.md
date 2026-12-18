@@ -1,7 +1,8 @@
 # verified-b64
 
 Base64 (RFC 4648, standard alphabet, padded, strict decoding) in hand-written
-AArch64 NEON, ARMv7-A NEON and x86-64 AVX2/SSSE3/scalar assembly, with machine-checked proofs in
+AArch64 NEON, ARMv7-A NEON, x86-64 AVX2/SSSE3/scalar and i686 SSSE3/scalar
+assembly, with machine-checked proofs in
 Lean 4. Modeled on [Verified Garbage](https://verified-garbage.dev/): the
 assembly is written as Lean data over small ISA models, the proofs are about
 that data, and a printer emits the `.S` files. CI-style `make check-asm` fails
@@ -14,6 +15,7 @@ if the checked-in assembly differs from what Lean prints.
 | Spec: `decode (encode x) = some x`, `decode y = some x → encode x = y`, decode injective | `SpecProofs.lean` | (same spec) | (same spec) | (same spec) |
 | Functional correctness of encode | `encode_correct`, `encodeDit_correct` | `encodeAvx2_correct`, `encodeSsse3_correct`, `encodeScalar_correct` | `encodeArmv7_correct` | `encodeSsse3_correct`, `encodeScalar_correct` (`X86_32/EncodeMain.lean`) |
 | Functional correctness of decode | `decode_correct`, `decodeDit_correct` | `decodeAvx2_correct`, `decodeSsse3_correct`, `decodeScalar_correct` | `decodeArmv7_correct` | `decodeSsse3_correct`, `decodeScalar_correct` (`X86_32/DecodeMain.lean`) |
+| Per-instruction memory bounds | `encode_safe`, `decode_safe`, `encodeDit_safe`, `decodeDit_safe` | `*_safe` and `*_call_safe` for AVX2, SSSE3 and scalar | `encode_safe`, `decode_safe` | `*_safe` and `*_call_safe` for SSSE3 and scalar |
 | Constant time (no secret-dependent branches or addresses) | `encode_ct`, `decode_ct`, `encodeDit_ct`, `decodeDit_ct` | `encodeAvx2_ct`, `decodeAvx2_ct`, `encodeSsse3_ct`, `decodeSsse3_ct`, `encodeScalar_ct`, `decodeScalar_ct` | `encodeArmv7_ct`, `decodeArmv7_ct` | `encodeSsse3_ct`, `decodeSsse3_ct`, `encodeScalar_ct`, `decodeScalar_ct` (`X86_32/Safety.lean`) |
 | Callee-saved registers preserved (AAPCS64 x18–x30 and all of v8–v15; SysV rbx, rbp, rsp, r12–r15) | `encode_abi`, `decode_abi`, `encodeDit_abi`, `decodeDit_abi` | `*_abi` | `encodeArmv7_abi`, `decodeArmv7_abi` (AAPCS r4–r11, sp, lr, d8–d15) | `*_abi` (`X86_32/Abi.lean`: ebx, esi, edi, ebp, esp restored) |
 
@@ -24,13 +26,54 @@ with exactly `VB64.encode input` written at `dst`.
 
 **`decode_correct`** (`lean/VB64/Arm/DecodeMain.lean`): under the same
 conditions (with destination capacity `n/4*3`), the decoder terminates and
-writes only within `dst[0, n/4*3)`. If `VB64.decode input = some out`, it
+its final memory differs only within `dst[0, n/4*3)`. If `VB64.decode input = some out`, it
 returns `out.length` and `out` is a prefix of what it wrote. If the input is
 invalid (`none`), it returns −1. That covers bad length, bad characters,
 misplaced padding, and non-zero bits under padding.
 
-**DIT on AArch64** (`lean/VB64/Arm/Dit.lean`): on CPUs with FEAT_DIT,
-`vb64_encode` and `vb64_decode` call `vb64_*_neon_dit`, which run the same
+### Per-instruction memory safety
+
+Each target's `Memory.lean` proves that every execution under the corresponding
+functional preconditions is an `Isa.Checked` execution with the same result and
+trace. `BlockOK` checks the state immediately before each instruction. Reads
+must fit the input, writes must fit the full destination capacity and the
+effective addresses and ends must not wrap. The checker also handles the
+i686 stack and immutable tables. These bounds apply on malformed inputs too.
+
+- `footprint_effect` connects each instruction's declared width and direction
+  to `step`. Varying memory outside a load's window leaves its result unchanged.
+  A store performs a `Mem.write` of the declared length. `footprint_leak`
+  connects the address to the existing trace model.
+- `Access.Model.verify_sound` checks straight-line blocks. The loop proofs track
+  the remaining source, destination, count and stack depth. For instance, AVX2
+  encode requires 52 readable bytes before consuming 48. The final four input
+  characters stay available through the decode loops.
+- `Access.Model.checked_terminates` combines `*_correct` and `*_safe` with a
+  caller-supplied map of readable and writable bytes. It gives a terminating
+  execution satisfying the original postcondition with each byte permission
+  checked at the machine address.
+- x86 `*_call_safe` also proves preservation of the saved return word.
+  On x86-64, `ReturnSlot` requires eight nonwrapping bytes at entry RSP disjoint
+  from the output. On i686 the existing frame conditions suffice.
+  `ReturnSafe.ret_checked` models the final return separately and proves
+  the read is permitted, the target word is unchanged and the post-return
+  stack pointer advances by one word. Arm returns via a preserved link register.
+- `Regression.lean` includes the one-past-end load and same-byte store that
+  pass the functional, trace and register checks. It proves the checked
+  execution rejects them. It also exercises a destination overlapping the
+  return word, short vector windows, stack limits and size arithmetic.
+
+The caller must provide stable, mapped buffers with the stated permissions,
+a valid stack and a valid return target. The ISA models keep literal data
+separate and check each load against its table length. Physical placement,
+alignment, code and literal mappings, and translation to linked instructions
+remain assumptions. Writable buffers and stack space must not alias code or
+literal pools.
+
+### Target details
+
+**DIT on AArch64** (`lean/VB64/Arm/Dit.lean`) applies when the OS reports FEAT_DIT.
+`vb64_encode` and `vb64_decode` then call `vb64_*_neon_dit`, which run the same
 code with PSTATE.DIT (data-independent timing) on. Each reads DIT into x4,
 turns it on if it was off, and turns it off again on return only if it was off
 at entry. `encodeDit_dit` and `decodeDit_dit` prove three things. The function
@@ -38,10 +81,10 @@ body starts with DIT on. It never writes DIT (`encode_keepsDit`,
 `decode_keepsDit`), so every instruction of encoding and decoding runs with
 DIT on. On return DIT is what the caller had. `encodeDit_ct` and
 `decodeDit_ct` show the trace depends only on x0..x2 and on the caller's DIT
-setting. There is no switch to turn this off: `src/dispatch.c` uses the DIT
-entry points whenever the OS reports FEAT_DIT (`hw.optional.arm.FEAT_DIT` on
-macOS, `HWCAP_DIT` on Linux) and falls back to `vb64_*_neon` only on CPUs
-without it, such as Graviton2 and the Raspberry Pi 4 and 5.
+setting. Dispatch probes `hw.optional.arm.FEAT_DIT` on macOS and `HWCAP_DIT`
+on Linux. Other systems and failed probes use plain NEON. After enabling
+DIT the printer emits `dsb nsh` and `isb`. The DIT proof covers the state bit.
+Speculation and hardware timing remain outside the model.
 
 The x86-64 theorems (`lean/VB64/X86/EncodeMain.lean`, `DecodeMain.lean`,
 `Avx.lean`, `DecodeAvx.lean`) state the same properties for the SysV registers
@@ -86,7 +129,9 @@ outcomes and memory addresses): two runs that agree on the public registers
 (`dst`, `src`, `n`) produce identical traces, whatever the input bytes. Table
 lookups are in-register (`tbl`/`tbx`, `vtbl`/`vtbx`, `pshufb`), never secret-indexed loads.
 The decoder's return value is computed branch-free in an epilogue after the
-last observation.
+last observation. This trace guarantee applies to the modeled routines.
+The Go decoder branches on validity. The Python decoder also handles padding
+length and raises exceptions.
 
 `#print axioms` on each of these theorems reports only `propext`, `Classical.choice`,
 `Quot.sound`, plus the `bv_decide` axioms described below. There is no `sorry`.
@@ -96,6 +141,8 @@ last observation.
 You must trust the following. Everything else is checked by Lean.
 
 - `lean/VB64/Spec.lean`: the RFC 4648 specification itself.
+- `lean/VB64/Access.lean` and `Effects.lean` define the checked semantics,
+  permitted regions and relation between the ISA and its memory footprints.
 - `lean/VB64/Machine.lean` (`Exec`, `Terminates`, the trace semantics), `Mem.lean`,
   and the ISA models `Arm/Isa.lean` and `X86/Isa.lean`: these must match what
   the hardware does for the instructions used.
@@ -123,6 +170,9 @@ lean/VB64/Spec.lean, SpecProofs.lean   spec and round-trip theorems
 lean/VB64/SpecBlocks.lean              index-wise spec lemmas used by the code proofs
 lean/VB64/DecodeShared.lean            ISA-independent decode lemmas (sextet packing, the final quad)
 lean/VB64/Machine.lean                 programs, trace semantics, proof rules, CT noninterference
+lean/VB64/{Access,AccessRules,Effects}.lean    checked execution, bounds, memory effects
+lean/VB64/{Arm,Arm32,X86,X86_32}/Memory.lean   per-instruction proofs
+lean/VB64/Regression.lean              negative controls and arithmetic bounds
 lean/VB64/Arm/{Isa,Code}.lean          AArch64 model and the two NEON functions
 lean/VB64/Arm/Safety.lean              constant time and ABI
 lean/VB64/Arm/Encode*.lean             encode correctness
@@ -137,7 +187,7 @@ lean/VB64/X86_32/{Mem,Isa,Code}.lean   i686 model and the four functions
 lean/VB64/X86_32/{Safety,Frame,Wrap,Abi}.lean   i686 CT, stack frame and ABI
 lean/VB64/X86_32/{Encode,Decode}*.lean          i686 correctness
 asm/i686.S                             i686 assembly, printed by lean/Emit.lean
-lean/Emit.lean                         prints asm/aarch64.S and asm/x86_64.S
+lean/Emit.lean                         prints all four assembly files
 lean/VB64/Arm32/{Mem,Isa,Code}.lean    ARMv7-A model (32-bit memory) and the two NEON functions; printed to asm/armv7.S
 lean/VB64/Arm32/Safety.lean            ARMv7 constant time and ABI
 lean/VB64/Arm32/{Lemmas,MemLemmas}.lean  ARMv7 step and memory lemmas
@@ -150,12 +200,14 @@ tests/, bench/                         differential tests and throughput benchma
 
 ## Building
 
-Requires Lean via `elan` (the toolchain is pinned in `lean/lean-toolchain`) and a C compiler.
+Requires Lean via `elan` (the toolchain is pinned in `lean/lean-toolchain`) and a C compiler
+with C11 atomics. All targets require little-endian byte order.
 
 ```bash
 make proofs        # check all proofs
 make check-asm     # rebuild the asm from Lean and diff against asm/
-make test          # native architecture
+make test          # native tests, concurrent first use and assembly checks
+make test-tsan     # repeat cold dispatch with ThreadSanitizer where supported
 make test ARCH=x86_64          # on Apple silicon, runs under Rosetta
 VB64_FORCE_SCALAR=1 build/x86_64/test
 ROSETTA_ADVERTISE_AVX=1 build/x86_64/test   # Rosetta runs AVX2 but hides it from CPUID without this
@@ -171,7 +223,20 @@ make py-test       # Python extension tests against base64/binascii; PYTHON=... 
 
 The tests cover the RFC vectors, invalid inputs, 20,000 random round trips
 and corruptions against a reference implementation, guard-page bounds checks,
-and every final-quad character combination.
+and every byte value substituted at each position in two eight-byte inputs.
+
+## C buffer sizes
+
+Use `vb64_encoded_len(n)` or `VB64_ENCODED_LEN(n)` for a `size_t` length.
+Both return `SIZE_MAX` if the result would overflow. Check for this sentinel
+before allocating. `vb64_encode_checked(dst, capacity, src, n)` returns the
+same sentinel before touching either buffer on overflow or short capacity.
+The original `vb64_encode` rejects overflow but relies on the caller for capacity.
+
+Reserve `VB64_DECODE_CAPACITY(n)` bytes even on padded inputs. For example,
+`Zg==` needs three writable bytes and returns one. Discard the destination
+on failure and use only the returned prefix on success. Keep the source
+stable and disjoint from the destination throughout either operation.
 
 ## Go
 
@@ -180,7 +245,8 @@ The `go/` package links the static library through cgo, so run `make` (or
 `EncodeToString`, `Decode`, `DecodeString` and `Impl`. The decoder is strict:
 unlike `encoding/base64` it rejects `\r` and `\n`, and it agrees with
 `base64.StdEncoding.Strict()` on everything else. The wrapper is trusted, not
-proven. It checks buffer sizes and overlap before calling into C.
+proven. It checks buffer sizes and overlap before calling into C. `EncodedLen`
+panics on a negative length or if the encoded size exceeds `math.MaxInt`.
 
 Each cgo call costs tens of nanoseconds, so on an M5 Pro the stdlib is faster
 for tiny inputs (16 bytes: 0.69 vs 2.6 GB/s encode). vb64 is faster from about
@@ -195,7 +261,12 @@ for tiny inputs (16 bytes: 0.69 vs 2.6 GB/s encode). vb64 is faster from about
 and the assembly for the host. `make py-test` builds it in place without
 setuptools and runs the tests. `decode` accepts bytes-like objects and ASCII
 `str`, and rejects whitespace, which `base64.b64decode` skips by default.
-Inputs of 64 KiB or more are converted with the GIL released.
+At 64 KiB and above the extension releases the GIL for exact `bytes` inputs
+and for ASCII strings on decode. It keeps the GIL for other buffers, including
+read-only views with potentially writable aliases. Keep the storage stable for
+the whole call. Synchronize native writers or use an immutable copy. The
+extension requires the GIL and no longer opts into free-threaded execution.
+The Python decoder branches on validity and output length.
 
 On an M5 Pro, vb64 encodes 16 bytes in 27 ns against 48 ns for
 `binascii.b2a_base64`, and it is faster at every size measured.
@@ -244,7 +315,7 @@ writes it twice per call, about 25 ns in all:
 
 Code that makes many short calls can turn DIT on once around the whole batch
 (`msr DIT, #1`, or `crypto/subtle.WithDataIndependentTiming` in Go 1.24+). The
-library then never writes it.
+library then skips the DIT writes and the enable barrier.
 
 On AArch64, input that does not fill a 48-byte NEON block goes 12 bytes at a
 time through a table-shuffle path (`encVec12`), and the last group or two reuse

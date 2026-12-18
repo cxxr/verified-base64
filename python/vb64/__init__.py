@@ -1,7 +1,7 @@
-"""Verified base64: strict, constant-time RFC 4648 encoding and decoding.
+"""Strict RFC 4648 base64 backed by assembly verified in Lean.
 
-The assembly routines are proven correct and constant time in Lean; this
-binding and the C dispatch are trusted.
+The branch and address proofs cover the modeled assembly. Python decoding
+branches on validity and output length. Keep input stable during each call.
 """
 
 from ._vb64 import Error, decode, encode, impl

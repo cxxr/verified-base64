@@ -32,7 +32,7 @@ endif
 
 LIB_OBJS := $(BUILD)/asm.o $(BUILD)/dispatch.o
 
-.PHONY: all shared test bench go-test py-test proofs asm check-asm clean
+.PHONY: all shared test test-tsan test-assembly bench go-test py-test proofs asm check-asm clean
 all: $(BUILD)/libvb64.a
 shared: $(SHARED)
 
@@ -51,8 +51,18 @@ $(BUILD)/bench: bench/bench.c $(BUILD)/libvb64.a
 $(BUILD):
 	mkdir -p $@
 
-test: $(BUILD)/test
+$(BUILD)/race: tests/race.c $(BUILD)/libvb64.a
+	$(CC) $(TARGET) $(CFLAGS) -pthread -Iinclude -o $@ $^
+test: $(BUILD)/test $(BUILD)/race test-assembly
+	$(RUN) $(BUILD)/race
 	$(RUN) $(BUILD)/test
+test-assembly:
+	CC="$(CC)" sh tests/assembly.sh
+# Instrument dispatch.c itself, including its first access to the cache.
+test-tsan: $(BUILD)/asm.o
+	$(CC) $(TARGET) $(CFLAGS) -g -fsanitize=thread -pthread -Iinclude \
+	  -o $(BUILD)/race-tsan tests/race.c src/dispatch.c $<
+	$(RUN) $(BUILD)/race-tsan
 bench: $(BUILD)/bench
 	$(RUN) $(BUILD)/bench
 GOARCH_x86_64 := amd64

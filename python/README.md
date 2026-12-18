@@ -15,7 +15,12 @@ vb64.impl()                # 'aarch64-neon'
 `encode` takes any bytes-like object. `decode` takes a bytes-like object or an
 ASCII `str`, and raises `vb64.Error` (a subclass of `binascii.Error`) on
 whitespace, non-alphabet characters, bad padding or non-zero trailing bits.
-Inputs of 64 KiB or more are converted with the GIL released.
+At 64 KiB and above the extension releases the GIL for exact `bytes` inputs
+and for ASCII strings on decode. It keeps the GIL for other buffers, including
+read-only views with potentially writable aliases. Keep the storage stable for
+the whole call. Synchronize native writers or use an immutable copy. The
+extension requires the GIL and no longer opts into free-threaded execution.
+The Python decoder branches on validity and output length.
 
 Install from this directory with `pip install .`, or build in place for the
 tests with `make py-test` from the repository root.

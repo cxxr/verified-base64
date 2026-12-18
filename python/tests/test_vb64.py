@@ -3,6 +3,7 @@ import binascii
 import os
 import random
 import threading
+import time
 import unittest
 
 import vb64
@@ -82,6 +83,35 @@ class DecodeTest(unittest.TestCase):
 
 
 class ThreadTest(unittest.TestCase):
+    def test_always_invalid_mutable_buffer(self):
+        # Install the new invalid byte before clearing the old one. A decode
+        # that races the writer can incorrectly see only A's at both ends.
+        buf = bytearray(b"A" * (4 << 20))
+        buf[-1] = ord("!")
+        self.assertRaises(vb64.Error, vb64.decode, buf)
+        buf[0], buf[-1] = ord("!"), ord("A")
+        self.assertRaises(vb64.Error, vb64.decode, buf)
+        stop = threading.Event()
+
+        def toggle():
+            while not stop.is_set():
+                buf[-1] = ord("!")
+                buf[0] = ord("A")
+                time.sleep(0.00005)
+                buf[0] = ord("!")
+                buf[-1] = ord("A")
+                time.sleep(0.00005)
+
+        thread = threading.Thread(target=toggle)
+        thread.start()
+        try:
+            for src in (buf, memoryview(buf).toreadonly()):
+                for _ in range(50):
+                    self.assertRaises(vb64.Error, vb64.decode, src)
+        finally:
+            stop.set()
+            thread.join()
+
     def test_parallel_large(self):
         data = os.urandom(1 << 20)
         enc = base64.b64encode(data)

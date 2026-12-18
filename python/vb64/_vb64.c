@@ -3,7 +3,8 @@
 #include <Python.h>
 #include "vb64.h"
 
-/* Inputs at least this large are converted with the GIL released. */
+/* Only release the GIL for immutable storage. Even a read-only memoryview
+   might have a writable alias. Native writers need external synchronization. */
 #define NOGIL_THRESHOLD (64 * 1024)
 
 typedef struct {
@@ -33,7 +34,7 @@ static void release_source(Py_buffer *view) {
   if (view->obj != NULL) PyBuffer_Release(view);
 }
 
-static PyObject *vb64_py_encode(PyObject *module, PyObject *arg) {
+static PyObject *vb64_py_encode(PyObject *Py_UNUSED(module), PyObject *arg) {
   Py_buffer src;
   if (get_source(arg, &src, 0) < 0) return NULL;
   size_t n = (size_t)src.len;
@@ -47,7 +48,7 @@ static PyObject *vb64_py_encode(PyObject *module, PyObject *arg) {
     return NULL;
   }
   uint8_t *dst = (uint8_t *)PyBytes_AS_STRING(out);
-  if (n >= NOGIL_THRESHOLD) {
+  if (n >= NOGIL_THRESHOLD && PyBytes_CheckExact(arg)) {
     Py_BEGIN_ALLOW_THREADS
     vb64_encode(dst, src.buf, n);
     Py_END_ALLOW_THREADS
@@ -69,7 +70,7 @@ static PyObject *vb64_py_decode(PyObject *module, PyObject *arg) {
   }
   uint8_t *dst = (uint8_t *)PyBytes_AS_STRING(out);
   ptrdiff_t got;
-  if (n >= NOGIL_THRESHOLD) {
+  if (n >= NOGIL_THRESHOLD && (PyBytes_CheckExact(arg) || PyUnicode_Check(arg))) {
     Py_BEGIN_ALLOW_THREADS
     got = vb64_decode(dst, src.buf, n);
     Py_END_ALLOW_THREADS
@@ -88,7 +89,7 @@ static PyObject *vb64_py_decode(PyObject *module, PyObject *arg) {
   return out;
 }
 
-static PyObject *vb64_py_impl(PyObject *module, PyObject *unused) {
+static PyObject *vb64_py_impl(PyObject *Py_UNUSED(module), PyObject *Py_UNUSED(unused)) {
   return PyUnicode_FromString(vb64_impl());
 }
 
@@ -96,13 +97,13 @@ static PyMethodDef vb64_methods[] = {
     {"encode", vb64_py_encode, METH_O,
      "encode(data, /)\n--\n\n"
      "Return the padded RFC 4648 base64 encoding of a bytes-like object.\n"
-     "Runs in constant time in the contents of data."},
+     "Keep the input stable throughout the call."},
     {"decode", vb64_py_decode, METH_O,
      "decode(data, /)\n--\n\n"
      "Strictly decode padded RFC 4648 base64 from a bytes-like object or\n"
      "ASCII str. Raises vb64.Error on any non-alphabet character (including\n"
-     "whitespace), bad padding or non-zero trailing bits. Runs in constant\n"
-     "time in the contents of data."},
+     "whitespace), bad padding or non-zero trailing bits. The wrapper branches\n"
+     "on validity and output length. Keep the input stable throughout the call."},
     {"impl", vb64_py_impl, METH_NOARGS,
      "impl()\n--\n\nName of the implementation selected at runtime."},
     {NULL, NULL, 0, NULL},
@@ -141,9 +142,6 @@ static PyModuleDef_Slot vb64_slots[] = {
     {Py_mod_exec, vb64_exec},
 #ifdef Py_mod_multiple_interpreters
     {Py_mod_multiple_interpreters, Py_MOD_PER_INTERPRETER_GIL_SUPPORTED},
-#endif
-#ifdef Py_mod_gil
-    {Py_mod_gil, Py_MOD_GIL_NOT_USED},
 #endif
     {0, NULL},
 };

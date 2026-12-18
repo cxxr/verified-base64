@@ -15,23 +15,41 @@ extern "C" {
 #define VB64_RESTRICT restrict
 #endif
 
-/* Encoded length of n input bytes. */
-#define VB64_ENCODED_LEN(n) ((((n) + 2) / 3) * 4)
+/* SIZE_MAX is never a valid encoded length. Check before either operation,
+   including when a narrower integer was supplied by the caller. */
+#define VB64_MAX_INPUT ((SIZE_MAX / 4) * 3)
+static inline size_t vb64_encoded_len(size_t n) {
+  return n > VB64_MAX_INPUT ? SIZE_MAX : ((n + 2) / 3) * 4;
+}
+/* Preserve constant expressions for array bounds and evaluate variables once. */
+#if defined(__GNUC__) || defined(__clang__)
+#define VB64_ENCODED_LEN(n) \
+  (__builtin_constant_p(n) ? ((size_t)(n) > VB64_MAX_INPUT ? SIZE_MAX : \
+    (((size_t)(n) + 2) / 3) * 4) : vb64_encoded_len(n))
+#else
+#define VB64_ENCODED_LEN(n) vb64_encoded_len(n)
+#endif
 /* Destination capacity vb64_decode requires for n input chars. */
-#define VB64_DECODE_CAPACITY(n) (((n) / 4) * 3)
+#define VB64_DECODE_CAPACITY(n) (((size_t)(n) / 4) * 3)
 
 /* RFC 4648 base64 with padding. Writes VB64_ENCODED_LEN(n) bytes to dst and
-   returns that length. dst must not overlap src. Constant time in the
-   contents of src. */
+   returns that length, or SIZE_MAX without accessing either buffer if the
+   length overflows. Provide that much writable space or use the checked API.
+   For both operations keep src stable and disjoint from dst throughout.
+   The assembly's branches and data addresses are independent of src bytes. */
 size_t vb64_encode(uint8_t *VB64_RESTRICT dst, const uint8_t *VB64_RESTRICT src,
                    size_t n);
+
+/* Also returns SIZE_MAX without writing if capacity is too small. */
+size_t vb64_encode_checked(uint8_t *VB64_RESTRICT dst, size_t capacity,
+                           const uint8_t *VB64_RESTRICT src, size_t n);
 
 /* Strict RFC 4648 decoding: rejects non-alphabet characters, bad padding and
    non-zero trailing bits, so each byte string has exactly one accepted
    encoding. Returns the decoded length, or -1 if src is not valid. Writes up
    to VB64_DECODE_CAPACITY(n) bytes to dst (contents beyond the returned
-   length, or on error, are unspecified). dst must not overlap src. Constant
-   time in the contents of src. */
+   length, or on error, are unspecified). Reserve the full capacity even for
+   padded inputs. dst must not overlap src. */
 ptrdiff_t vb64_decode(uint8_t *VB64_RESTRICT dst,
                       const uint8_t *VB64_RESTRICT src, size_t n);
 
