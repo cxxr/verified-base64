@@ -43,7 +43,7 @@ endif
 
 LIB_OBJS := $(BUILD)/asm.o $(BUILD)/dispatch.o
 
-.PHONY: all shared dist test test-tsan test-assembly bench go-test sync-go check-go js-test sync-js check-js py-test proofs asm check-asm clean
+.PHONY: all shared dist test test-tsan test-assembly bench go-test sync-go check-go js-test sync-js check-js java java-test py-test proofs asm check-asm clean
 all: $(BUILD)/libvb64.a
 shared: $(SHARED)
 
@@ -111,6 +111,26 @@ check-js:
 # Node runs the TypeScript sources directly, so this needs no build or packages.
 js-test: check-js
 	cd js && node --test
+
+# The jar holds the class files and one native library per platform. JAVA_NATIVE
+# is a folder of <platform>/<library>, by default with this platform only.
+JAVA_OUT := build/java
+JAVA_NATIVE ?= $(BUILD)/java-native
+JAVA_LIB := com/plaid/vb64/native
+JAR := $(JAVA_OUT)/verified-base64.jar
+PATH_SEP := $(if $(WINDOWS),;,:)
+$(BUILD)/java-native: $(SHARED)
+	mkdir -p $@/$(PLATFORM)
+	cp $(SHARED) $@/$(PLATFORM)/
+java: $(JAVA_NATIVE)
+	mkdir -p $(JAVA_OUT)/main/$(JAVA_LIB)
+	javac --release 22 -Xlint:all,-restricted,-module -Werror -d $(JAVA_OUT)/main $(shell find java/src/main -name '*.java')
+	cp -R $(JAVA_NATIVE)/. $(JAVA_OUT)/main/$(JAVA_LIB)/
+	cp LICENSE $(JAVA_OUT)/main/
+	jar --create --file $(JAR) -C $(JAVA_OUT)/main .
+java-test: java
+	javac --release 22 -Xlint:all -Werror -cp $(JAR) -d $(JAVA_OUT)/test $(shell find java/src/test -name '*.java')
+	java --enable-native-access=ALL-UNNAMED -cp "$(JAR)$(PATH_SEP)$(JAVA_OUT)/test" com.plaid.vb64.VerifiedBase64Test
 
 # Builds the CPython extension in place (no setuptools needed) and runs its tests.
 PYTHON ?= python3

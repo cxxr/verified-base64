@@ -139,8 +139,42 @@ jobs:
           path: build/dist/*.tar.gz
           if-no-files-found: error
 
+  jar:
+    needs: [native, native-windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: archives
+          pattern: native-*
+          merge-multiple: true
+      - name: Collect one shared library per platform
+        run: |
+          for archive in archives/*.tar.gz; do
+            name=$(basename "$archive" .tar.gz)
+            platform=${name#vb64-}
+            mkdir -p "libraries/$platform"
+            tar -xzf "$archive" -C archives
+            cp "archives/$name"/*.so "archives/$name"/*.dylib "archives/$name"/*.dll "libraries/$platform/" 2>/dev/null || true
+          done
+          test "$(find libraries -type f | wc -l)" -eq 6
+      - run: make java java-test JAVA_NATIVE=libraries
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: java-jar
+          path: build/java/verified-base64.jar
+          if-no-files-found: error
+
   checksums:
-    needs: [sdist, npm, wheels, native, native-windows]
+    needs: [sdist, npm, jar, wheels, native, native-windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

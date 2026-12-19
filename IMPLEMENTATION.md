@@ -25,7 +25,7 @@ you may still be testing the old assembly.
 | New instruction or addressing mode | Target `Isa.lean` | `step`, `leak`, printer, register effects and memory footprint |
 | Execution or observation semantics | [Machine.lean](lean/VB64/Machine.lean) | [Access.lean](lean/VB64/Access.lean), [AccessRules.lean](lean/VB64/AccessRules.lean), [Effects.lean](lean/VB64/Effects.lean) |
 | Exported symbol or CPU selection | [Emit.lean](lean/Emit.lean), [dispatch.c](src/dispatch.c) | [C header](include/vb64.h), [Makefile](Makefile), [Python build](setup.py), `make sync-go` |
-| Language binding | [Go](go/vb64.go), [CPython](python/vb64/_vb64.c), [TypeScript](js/src/index.ts) | [Go tests](go/vb64_test.go), [Python tests](python/tests/test_vb64.py), [TypeScript tests](js/test/index.test.ts) |
+| Language binding | [Go](go/vb64.go), [CPython](python/vb64/_vb64.c), [Java](java/src/main/java/com/plaid/vb64), [TypeScript](js/src/index.ts) | [Go tests](go/vb64_test.go), [Python tests](python/tests/test_vb64.py), [Java tests](java/src/test/java/com/plaid/vb64/VerifiedBase64Test.java), [TypeScript tests](js/test/index.test.ts) |
 
 ### Changing a routine
 
@@ -86,6 +86,10 @@ valid input would produce. Input with `=`, `+` or `/` is rejected.
 
 ### Bindings
 
+- **[Java](java/README.md)** calls the shared library through the foreign
+  function API of Java 22. Arrays are passed in place, without a copy. Invalid
+  input throws `IllegalArgumentException`. The jar holds one library per
+  platform and loads it from a temporary directory.
 - **[TypeScript](js/README.md)** runs the [WebAssembly](#webassembly) modules.
   The wrapper copies data in and out of module memory and clears it afterwards.
 - **[Go](go/vb64.go)** uses cgo. `Encode` and `Decode` check slice lengths
@@ -378,6 +382,7 @@ with C11 atomics, an assembler and `ar`. The proof build uses `elan` and the
 | `make test` | Run native differential tests, guard pages, concurrent first use and assembly checks. |
 | `make test-tsan` | Instrument C dispatch with ThreadSanitizer and rerun the first-use race where supported. |
 | `make go-test` | Run `make check-go`, then the Go tests with cgo for the selected architecture. |
+| `make java`, `make java-test` | Build the jar with this platform's library, or build and test it. Needs JDK 22 or later. |
 | `make js-test` | Run `make check-js`, then the TypeScript tests. Needs Node 24 or later and no packages. |
 | `make py-test` | Build the CPython extension in place and run the tests. Set `PYTHON` to choose an interpreter. |
 | `make bench` | Measure native throughput and print the selected implementation. |
@@ -447,9 +452,9 @@ Windows.
 ### Releasing
 
 Pushing a `v*` tag runs [the release workflow](.github/workflows/release.yml).
-It tests and collects Python wheels, the source package, the npm package, one
-archive of native libraries per platform and a `SHA256SUMS` file in the
-`release` artifact. It publishes nothing. Set the version in
+It tests and collects Python wheels, the source package, the npm package, a jar
+with every platform's library, one archive of native libraries per platform and
+a `SHA256SUMS` file in the `release` artifact. It publishes nothing. Set the version in
 [pyproject.toml](pyproject.toml) and [package.json](js/package.json) first.
 Go reads its own tag for the same commit, for example `go/v0.1.0`, because its
 module is in a subfolder. `make dist` builds the archive for one platform.
@@ -527,6 +532,9 @@ Ice Lake at 2.9 GHz. On this machine AVX2 led SSSE3 at each measured size.
   2.6 GB/s for the standard library. The crossover was around 256 bytes.
   At 1 MiB, encode and decode reached 22.5 and 16.3 GB/s versus 3.5 and
   4.8 GB/s. Run `go test -bench .` in `go/` after building the native library.
+- **Java.** In a Linux container, 32 bytes took about 130 ns to encode against
+  30 ns for `java.util.Base64`. From 64 KiB the two were about equal, at 10 to
+  13 GB/s.
 - **TypeScript.** Node 26 encoded and decoded at 0.2 to 0.3 GB/s for 32 bytes
   and about 7 GB/s for 1 MiB, including string conversion. `Buffer` was 2 to 5
   times faster.

@@ -5,7 +5,7 @@
 <h1 align="center">verified-base64</h1>
 
 <p align="center">
-  Strict Base64 for C, Go, Python and TypeScript. Handwritten assembly with proofs checked by Lean 4.
+  Strict Base64 for C, Go, Java, Python and TypeScript. Handwritten assembly with proofs checked by Lean 4.
 </p>
 
 Every byte string has exactly one accepted encoding. `c2VhbA==` decodes to
@@ -96,6 +96,20 @@ func main() {
 ```sh
 (cd go && go run ../seal.go)
 ```
+
+</details>
+
+<details>
+<summary><strong>Java</strong> · Java 22 and later, without JNI</summary>
+
+```java
+import com.plaid.vb64.VerifiedBase64;
+
+String text = VerifiedBase64.encode("seal".getBytes()); // c2VhbA==
+byte[] data = VerifiedBase64.decode(text);              // the bytes of "seal"
+```
+
+Build the jar with `make java`. See the [Java package](java/README.md).
 
 </details>
 
