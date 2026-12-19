@@ -5,7 +5,7 @@
 <h1 align="center">verified-base64</h1>
 
 <p align="center">
-  Strict Base64 for C, Go and Python. Handwritten assembly with proofs checked by Lean 4.
+  Strict Base64 for C, Go, Python and TypeScript. Handwritten assembly with proofs checked by Lean 4.
 </p>
 
 Every byte string has exactly one accepted encoding. `c2VhbA==` decodes to
@@ -99,6 +99,20 @@ func main() {
 
 </details>
 
+<details>
+<summary><strong>TypeScript</strong> · Browsers and Node, through WebAssembly</summary>
+
+```ts
+import { encode, decode } from "verified-base64";
+
+console.log(encode(new TextEncoder().encode("seal"))); // c2VhbA==
+console.log(new TextDecoder().decode(decode("c2VhbA=="))); // seal
+```
+
+See the [TypeScript package](js/README.md).
+
+</details>
+
 ## What Lean checks
 
 ![The same 32 routines in Lean are checked by proofs and printed as assembly for AArch64, ARMv7, x86-64 and i686.](docs/verification.svg)
@@ -107,6 +121,9 @@ Lean checks that each routine returns the specified result, stays within
 permitted memory and preserves the required registers. With public inputs
 such as length and buffer addresses held fixed, changing the input bytes
 leaves the modeled branches and memory addresses unchanged.
+
+A WebAssembly version of the same routines has the same proofs, apart from
+the registers, which a WebAssembly function cannot share with its caller.
 
 The proofs stop at the instruction model. The printer, toolchain, CPU dispatch,
 language bindings and actual hardware timing remain outside that guarantee.

@@ -60,4 +60,12 @@ import VB64.Arm.Memory
 import VB64.Arm32.Memory
 import VB64.X86.Memory
 import VB64.X86_32.Memory
+import VB64.Wasm.Isa
+import VB64.Wasm.Code
+import VB64.Wasm.Safety
+import VB64.Wasm.Lemmas
+import VB64.Wasm.EncodeProof
+import VB64.Wasm.DecodeProof
+import VB64.Wasm.DecodeMain
+import VB64.Wasm.Memory
 import VB64.Regression

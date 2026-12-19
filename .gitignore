@@ -5,3 +5,6 @@ python/vb64/_vb64*.so
 python/build/
 *.egg-info/
 __pycache__/
+js/dist/
+js/node_modules/
+js/*.tgz

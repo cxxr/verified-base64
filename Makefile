@@ -43,7 +43,7 @@ endif
 
 LIB_OBJS := $(BUILD)/asm.o $(BUILD)/dispatch.o
 
-.PHONY: all shared dist test test-tsan test-assembly bench go-test sync-go check-go py-test proofs asm check-asm clean
+.PHONY: all shared dist test test-tsan test-assembly bench go-test sync-go check-go js-test sync-js check-js py-test proofs asm check-asm clean
 all: $(BUILD)/libvb64.a
 shared: $(SHARED)
 
@@ -96,11 +96,21 @@ go-test: check-go
 GO_COPIES := include/vb64.h:go/vb64.h src/dispatch.c:go/dispatch.c \
   asm/aarch64.S:go/vb64_arm64.S asm/x86_64.S:go/vb64_amd64.S \
   asm/armv7.S:go/vb64_arm.S asm/i686.S:go/vb64_386.S
+JS_COPIES := asm/wasm.ts:js/src/wasm.ts
 sync-go:
 	$(foreach p,$(GO_COPIES),cp $(subst :, ,$(p)) &&) true
+sync-js:
+	$(foreach p,$(JS_COPIES),cp $(subst :, ,$(p)) &&) true
 check-go:
 	@$(foreach p,$(GO_COPIES),cmp $(subst :, ,$(p)) &&) true || \
 	  { echo "go/ has stale copies: run make sync-go" >&2; exit 1; }
+check-js:
+	@$(foreach p,$(JS_COPIES),cmp $(subst :, ,$(p)) &&) true || \
+	  { echo "js/ has a stale copy: run make sync-js" >&2; exit 1; }
+
+# Node runs the TypeScript sources directly, so this needs no build or packages.
+js-test: check-js
+	cd js && node --test
 
 # Builds the CPython extension in place (no setuptools needed) and runs its tests.
 PYTHON ?= python3
@@ -117,7 +127,7 @@ proofs:
 	cd lean && lake build
 asm:
 	cd lean && lake build && lake exe emit ../asm
-	$(MAKE) sync-go
+	$(MAKE) sync-go sync-js
 # Fails if the checked-in assembly is not what the proven Lean programs print.
 check-asm:
 	cd lean && lake build && lake exe emit ../build/asm-check

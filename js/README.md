@@ -1,0 +1,45 @@
+# verified-base64 for TypeScript and JavaScript
+
+Strict Base64 and base64url for browsers and Node, backed by WebAssembly that
+is proven correct in Lean. No dependencies.
+
+```ts
+import { encode, decode, encodeUrl, decodeUrl } from "verified-base64";
+
+encode(new TextEncoder().encode("seal")); // "c2VhbA=="
+decode("c2VhbA==");                       // Uint8Array [115, 101, 97, 108]
+decode("c2VhbB==");                       // throws Base64Error (nonzero trailing bits)
+encodeUrl(Uint8Array.of(0xfb, 0xff));     // "-_8"
+decodeUrl("-_8");                         // Uint8Array [251, 255]
+```
+
+`encode` takes a `Uint8Array`, which includes Node's `Buffer`. `decode` takes a
+string or the bytes of one. Both decoders throw `Base64Error` on whitespace,
+characters outside the alphabet, wrong padding and nonzero trailing bits.
+`Buffer.from(text, "base64")` accepts all of these. `Uint8Array.fromBase64`
+with `lastChunkHandling: "strict"` still accepts whitespace.
+
+`Buffer` is faster: 2 to 5 times in our measurements. Use this package when
+accepting exactly one encoding of each value matters.
+
+## Requirements
+
+WebAssembly SIMD, which Chrome 91, Firefox 89, Safari 16.4 and Node 16.4 added.
+A page with a Content Security Policy needs `'wasm-unsafe-eval'` in
+`script-src`.
+
+## What is proven
+
+Lean checks that the module returns the specified result, stays inside the
+buffers it is given, and takes the same branches and memory addresses for all
+data of the same length. The engine then compiles the module to machine code,
+and nothing here constrains that code, so this is not a constant-time
+guarantee. The wrapper in [index.ts](src/index.ts) is tested, not proven. It
+clears the module's memory after every call, but cannot clear your strings.
+
+## Development
+
+`make js-test` in the repository root runs the tests with Node 24 or later and
+needs no packages. `npm install && npm run build` in this directory compiles
+the package. `src/wasm.ts` is generated: see the
+[implementation guide](../IMPLEMENTATION.md#webassembly).

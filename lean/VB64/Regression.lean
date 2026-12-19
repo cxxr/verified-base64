@@ -2,6 +2,7 @@ import VB64.Arm.Memory
 import VB64.Arm32.Memory
 import VB64.X86.Memory
 import VB64.X86_32.Memory
+import VB64.Wasm.Memory
 
 /-! Negative controls for per-instruction safety. The synthetic programs
 below are proof fixtures only and are never emitted. -/
@@ -194,6 +195,15 @@ example : access.canAccess 16 16 false ⟨0,0,0,16⟩ (.ld32 eax esp 29) = false
 
 end VB64.X86_32.Regression
 
+namespace VB64.Wasm.Regression
+
+-- The vector encoder consumes 12 bytes but loads 16.
+example : access.verify 0 0 true ⟨0,0,0,0⟩ ⟨12,16,12,0⟩ encVecBody = false := by decide +kernel
+-- A four-byte load for three leftover chars.
+example : access.canAccess 0 0 true ⟨3,2,0,0⟩ (.ld32 4 1 0) = false := by decide
+
+end VB64.Wasm.Regression
+
 namespace VB64.Regression
 -- A candidate bug that the formal preconditions rule out. The two ranges
 -- must fit together, so the maximum output fits signed ptrdiff_t.
@@ -218,6 +228,10 @@ theorem x64_safe (s : X86.State) (hp : X86.DecPre true s) :
 theorem i686_safe (s : X86_32.State) (tbls : List (List Byte)) (hp : X86_32.DecPre32 true tbls s) :
     (X86_32.arg s 2).toNat / 4 * 3 < 2^31 :=
   cap_bound (X86_32.arg s 1).toNat (X86_32.arg s 0).toNat _ _ hp.src hp.dst hp.disj
+
+theorem wasm_safe (s : Wasm.State) (hp : Wasm.DecPre true s) :
+    (s.r 2).toNat / 4 * 3 < 2^31 :=
+  cap_bound (s.r 1).toNat (s.r 0).toNat _ _ hp.src hp.dst hp.disj
 
 -- A checked encoded-length helper can reject before performing n + 2.
 theorem enc_fit (n limit : Nat) : (n+2)/3*4 ≤ limit ↔ n ≤ (limit/4)*3 := by omega

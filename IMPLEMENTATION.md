@@ -5,13 +5,15 @@
 **Edit the instructions in Lean.** Each target's `Code.lean` describes its
 routines as lists of instructions joined by branches and loops. Lean checks
 proofs about those programs. [Emit.lean](lean/Emit.lean) passes the same
-programs to the target printers to produce the four files in [asm/](asm/).
+programs to the target printers to produce the files in [asm/](asm/): one per
+CPU target and one with WebAssembly modules.
 This design follows [Verified Garbage](https://verified-garbage.dev/).
 
 The native build and Python packaging consume the checked-in assembly
 directly. Go compiles only what is inside its package, so [go/](go/) holds
-copies of the header, dispatch and assembly. `make asm` refreshes them and
-`make check-go` compares them. If you edit a program and run only `make test`,
+copies of the header, dispatch and assembly, and [js/](js/) a copy of the
+WebAssembly modules. `make asm` refreshes them. `make check-go` and
+`make check-js` compare them. If you edit a program and run only `make test`,
 you may still be testing the old assembly.
 
 ## Source map
@@ -23,7 +25,7 @@ you may still be testing the old assembly.
 | New instruction or addressing mode | Target `Isa.lean` | `step`, `leak`, printer, register effects and memory footprint |
 | Execution or observation semantics | [Machine.lean](lean/VB64/Machine.lean) | [Access.lean](lean/VB64/Access.lean), [AccessRules.lean](lean/VB64/AccessRules.lean), [Effects.lean](lean/VB64/Effects.lean) |
 | Exported symbol or CPU selection | [Emit.lean](lean/Emit.lean), [dispatch.c](src/dispatch.c) | [C header](include/vb64.h), [Makefile](Makefile), [Python build](setup.py), `make sync-go` |
-| Language binding | [Go](go/vb64.go), [CPython](python/vb64/_vb64.c) | [Go tests](go/vb64_test.go), [Python tests](python/tests/test_vb64.py) |
+| Language binding | [Go](go/vb64.go), [CPython](python/vb64/_vb64.c), [TypeScript](js/src/index.ts) | [Go tests](go/vb64_test.go), [Python tests](python/tests/test_vb64.py), [TypeScript tests](js/test/index.test.ts) |
 
 ### Changing a routine
 
@@ -38,8 +40,8 @@ you may still be testing the old assembly.
 3. Add a failing case to [Regression.lean](lean/VB64/Regression.lean) for a
    proof gap or to the runtime suite for a behavior change. Import new proof
    modules in [VB64.lean](lean/VB64.lean) so the default build checks them.
-4. Run `make asm` to rebuild the proofs, regenerate all four outputs and copy
-   them into `go/`. Review `git diff -- asm/` and include the generated
+4. Run `make asm` to rebuild the proofs, regenerate all outputs and copy them
+   into `go/` and `js/`. Review `git diff -- asm/` and include the generated
    changes with the Lean edits. Run `make check-asm`, then the [tests for each affected target](#building-and-testing).
 
 For a quick edit cycle, build an individual module from `lean/`, for example
@@ -84,6 +86,8 @@ valid input would produce. Input with `=`, `+` or `/` is rejected.
 
 ### Bindings
 
+- **[TypeScript](js/README.md)** runs the [WebAssembly](#webassembly) modules.
+  The wrapper copies data in and out of module memory and clears it afterwards.
 - **[Go](go/vb64.go)** uses cgo. `Encode` and `Decode` check slice lengths
   and overlap. `EncodedLen` panics for negative inputs or results larger
   than `math.MaxInt`. `DecodedLenMax` gives the full decode capacity.
@@ -290,6 +294,29 @@ restores `ebx`, `esi`, `edi`, `ebp` and `esp`. [Frame.lean](lean/VB64/X86_32/Fra
 and [Wrap.lean](lean/VB64/X86_32/Wrap.lean) connect the stack setup and
 teardown to the body proofs.
 
+### WebAssembly
+
+[Model and encoder](lean/VB64/Wasm/Isa.lean) · [Programs](lean/VB64/Wasm/Code.lean) · [Encode](lean/VB64/Wasm/EncodeProof.lean) · [Decode](lean/VB64/Wasm/DecodeMain.lean) · [Memory](lean/VB64/Wasm/Memory.lean) · [Trace](lean/VB64/Wasm/Safety.lean)
+
+`VB64.Wasm` has `encode`, `encodeRaw`, `decode` and `decodeRaw`, each with
+`_correct`, `_ct` and `_safe`. There is no `_abi` theorem because a function's
+locals are private to it. The code needs the SIMD128 extension and has no
+scalar fallback.
+
+One vector core encodes 12 bytes or decodes 16 characters. Shorter groups are
+inserted into its low lane, so the loops and the leftovers share one proof. The
+encode loop needs 16 bytes and consumes 12. The padded decode loop needs 20
+characters and consumes 16, and the unpadded one needs 16.
+
+Lean writes the binary module itself, so the trusted part is the encoder in
+`Isa.lean` instead of an assembler. [wasm.ts](asm/wasm.ts) holds one module
+per alphabet, in Base64. Each exports `memory`, `encode` and `decode`, and is
+small enough for browsers that limit synchronous compilation to 4 KB.
+
+An engine compiles the module again, and the trace theorems say nothing about
+the machine code it produces. An access past the end of memory traps in
+WebAssembly but wraps in the model. The `_safe` theorems rule out both.
+
 ### Return addresses
 
 Preserving the stack pointer alone leaves a gap. The `return_slot` regression
@@ -310,7 +337,7 @@ a preserved link register.
 | --- | --- |
 | Specification | The alphabet, bit order, padding and rejection rules in [Spec.lean](lean/VB64/Spec.lean) match the intended protocol. |
 | Machine model | `Exec`, observations, permissions, instruction semantics and byte-addressed memory match the relevant hardware behavior. See [64-bit memory](lean/VB64/Mem.lean) and the separate [ARMv7](lean/VB64/Arm32/Mem.lean) and [i686](lean/VB64/X86_32/Mem.lean) definitions. |
-| Translation | The printers, assembler and linker preserve instruction meaning, labels and literal layout. `make check-asm` checks source equality only. |
+| Translation | The printers, assembler and linker preserve instruction meaning, labels and literal layout. For WebAssembly, the binary encoder and the engine do. `make check-asm` checks source equality only. |
 | Environment | The caller provides mapped buffers, stack, executable code and a valid return target. Literal pools are separate immutable data in Lean. Real alignment, placement and separation from writable regions are assumptions. |
 | Runtime | The ABI, CPU feature checks, C glue and bindings agree with the model. The trace results do not bound instruction latency or speculative execution. |
 
@@ -343,13 +370,15 @@ with C11 atomics, an assembler and `ar`. The proof build uses `elan` and the
 | `make` | Build `build/<arch>/libvb64.a` from the checked-in assembly and C dispatch. |
 | `make shared` | Build `libvb64.dylib` on macOS, `libvb64.so` on Linux or `vb64.dll` on Windows in the same directory. |
 | `make proofs` | Run `lake build` under `lean/`, including the negative controls. |
-| `make check-asm` | Build the proofs, emit to a separate directory and compare all four sources. |
-| `make asm` | Regenerate the checked-in assembly after editing Lean, then run `make sync-go`. |
+| `make check-asm` | Build the proofs, emit to a separate directory and compare all generated files. |
+| `make asm` | Regenerate the checked-in files after editing Lean, then run `make sync-go sync-js`. |
 | `make sync-go` | Copy the header, dispatch and assembly into `go/` after editing the originals. |
 | `make check-go` | Fail if those copies differ from the originals. |
+| `make sync-js`, `make check-js` | The same for the WebAssembly modules in `js/`. |
 | `make test` | Run native differential tests, guard pages, concurrent first use and assembly checks. |
 | `make test-tsan` | Instrument C dispatch with ThreadSanitizer and rerun the first-use race where supported. |
 | `make go-test` | Run `make check-go`, then the Go tests with cgo for the selected architecture. |
+| `make js-test` | Run `make check-js`, then the TypeScript tests. Needs Node 24 or later and no packages. |
 | `make py-test` | Build the CPython extension in place and run the tests. Set `PYTHON` to choose an interpreter. |
 | `make bench` | Measure native throughput and print the selected implementation. |
 
@@ -418,9 +447,10 @@ Windows.
 ### Releasing
 
 Pushing a `v*` tag runs [the release workflow](.github/workflows/release.yml).
-It tests and collects Python wheels, the source package, one archive of native
-libraries per platform and a `SHA256SUMS` file in the `release` artifact. It
-publishes nothing. Set the version in [pyproject.toml](pyproject.toml) first.
+It tests and collects Python wheels, the source package, the npm package, one
+archive of native libraries per platform and a `SHA256SUMS` file in the
+`release` artifact. It publishes nothing. Set the version in
+[pyproject.toml](pyproject.toml) and [package.json](js/package.json) first.
 Go reads its own tag for the same commit, for example `go/v0.1.0`, because its
 module is in a subfolder. `make dist` builds the archive for one platform.
 
@@ -497,6 +527,9 @@ Ice Lake at 2.9 GHz. On this machine AVX2 led SSSE3 at each measured size.
   2.6 GB/s for the standard library. The crossover was around 256 bytes.
   At 1 MiB, encode and decode reached 22.5 and 16.3 GB/s versus 3.5 and
   4.8 GB/s. Run `go test -bench .` in `go/` after building the native library.
+- **TypeScript.** Node 26 encoded and decoded at 0.2 to 0.3 GB/s for 32 bytes
+  and about 7 GB/s for 1 MiB, including string conversion. `Buffer` was 2 to 5
+  times faster.
 - **Python.** Encoding 16 bytes took 27 ns versus 48 ns for
   `binascii.b2a_base64`. From 64 KiB, encode and decode reached about
   24.5 and 17.2 GB/s versus 4.6 and 6.0 GB/s for `binascii`.
