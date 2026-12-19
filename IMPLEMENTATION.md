@@ -394,6 +394,15 @@ On x86-64, `python -m pip install .` works with the standard Windows Python
 when MinGW-w64's `gcc` is on `PATH`. The Python package is untested on ARM64
 Windows.
 
+### Releasing
+
+Pushing a `v*` tag runs [the release workflow](.github/workflows/release.yml).
+It tests and collects Python wheels, the source package, one archive of native
+libraries per platform and a `SHA256SUMS` file in the `release` artifact. It
+publishes nothing. Set the version in [pyproject.toml](pyproject.toml) first.
+Go reads its own tag for the same commit, for example `go/v0.1.0`, because its
+module is in a subfolder. `make dist` builds the archive for one platform.
+
 ### Regression coverage
 
 - [The C suite](tests/test.c) checks RFC vectors, malformed input, 20,000

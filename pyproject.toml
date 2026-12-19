@@ -14,3 +14,10 @@ requires-python = ">=3.9"
 [tool.setuptools]
 packages = ["vb64"]
 package-dir = { "" = "python" }
+
+[tool.cibuildwheel]
+build = "cp*"
+# The extension requires the GIL, so skip the free-threaded builds.
+skip = ["cp*t-*"]
+archs = ["auto64"]
+test-command = "python -m unittest discover -s {project}/python/tests"

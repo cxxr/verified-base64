@@ -31,7 +31,8 @@ ifdef WINDOWS
   EXE := .exe
   TEST_LDFLAGS := -static
   SHARED := $(BUILD)/vb64.dll
-  SHARED_FLAGS := -shared src/vb64.def -Wl,--out-implib,$(BUILD)/libvb64.dll.a
+  IMPLIB := $(BUILD)/libvb64.dll.a
+  SHARED_FLAGS := -shared src/vb64.def -Wl,--out-implib,$(IMPLIB)
 else ifeq ($(shell uname),Darwin)
   SHARED := $(BUILD)/libvb64.dylib
   SHARED_FLAGS := -dynamiclib -install_name @rpath/libvb64.dylib
@@ -42,9 +43,17 @@ endif
 
 LIB_OBJS := $(BUILD)/asm.o $(BUILD)/dispatch.o
 
-.PHONY: all shared test test-tsan test-assembly bench go-test sync-go check-go py-test proofs asm check-asm clean
+.PHONY: all shared dist test test-tsan test-assembly bench go-test sync-go check-go py-test proofs asm check-asm clean
 all: $(BUILD)/libvb64.a
 shared: $(SHARED)
+
+# Header, license and both libraries for one platform, in one archive.
+PLATFORM ?= $(if $(WINDOWS),windows,$(shell uname | tr A-Z a-z | sed 's/darwin/macos/'))-$(ARCH)
+DIST := vb64-$(PLATFORM)
+dist: $(BUILD)/libvb64.a $(SHARED)
+	mkdir -p build/dist/$(DIST)
+	cp include/vb64.h LICENSE $^ $(IMPLIB) build/dist/$(DIST)/
+	tar -czf build/dist/$(DIST).tar.gz -C build/dist $(DIST)
 
 $(BUILD)/asm.o: $(ASM) | $(BUILD)
 	$(CC) $(TARGET) -c $< -o $@
