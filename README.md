@@ -9,19 +9,38 @@
 </p>
 
 Every byte string has exactly one accepted encoding. `c2VhbA==` decodes to
-`seal`, but `c2VhbB==` fails because the unused bits are nonzero. The decoder
-also rejects whitespace, missing padding and characters outside the standard
-RFC 4648 alphabet.
+`seal`, but `c2VhbB==` fails because the unused bits are nonzero. The decoders
+also reject whitespace, wrong padding and characters outside the alphabet. The
+built-in decoders in Node and Java accept both strings, which matters when you
+compare, sign or cache encoded values.
 
-The same rules apply to unpadded base64url, the form JWTs use, through a
-separate set of functions. Each form rejects the other's characters.
+There are two forms, with separate functions. Each rejects the other's
+characters. Line breaks are invalid too, so unwrap PEM or MIME text first.
+
+| Form | Characters 62 and 63 | Padding | Used for |
+| --- | --- | --- | --- |
+| Base64 | `+` `/` | Required | Most APIs and `data:` URLs |
+| Base64url | `-` `_` | None | JWTs and URLs |
+
+| Language | Base64 | Base64url | Needs |
+| --- | --- | --- | --- |
+| [C](include/vb64.h) | `vb64_encode`, `vb64_decode` | `vb64url_encode`, `vb64url_decode` | GCC or Clang |
+| [Go](go/vb64.go) | `EncodeToString`, `DecodeString` | `EncodeURLToString`, `DecodeURLString` | Go 1.22, cgo |
+| [Java](java/README.md) | `encode`, `decode` | `encodeUrl`, `decodeUrl` | Java 22 |
+| [Python](python/README.md) | `encode`, `decode` | `encode_url`, `decode_url` | CPython 3.9 |
+| [TypeScript](js/README.md) | `encode`, `decode` | `encodeUrl`, `decodeUrl` | A browser or Node with WebAssembly SIMD |
+
+The standard libraries of Go and Java are faster on short inputs, because
+calling into native code has a fixed cost. Node's `Buffer` is faster at every
+size. See the [benchmarks](IMPLEMENTATION.md#performance).
 
 ## Try it
 
-Run the examples from the repository root on AArch64 or x86-64 Linux or macOS
-with a C compiler that supports C11 atomics. The assembly ships with the
-source, so you can build without Lean. For Windows, see the
-[MinGW instructions](IMPLEMENTATION.md#windows). For ARMv7 and i686, see the [32-bit build instructions](IMPLEMENTATION.md#selecting-a-target).
+The packages are not published yet, so run these from the repository root. They
+need Linux or macOS on AArch64 or x86-64, and all but TypeScript need a C
+compiler that supports C11 atomics. The generated code ships with the source,
+so you can build without Lean. There are separate instructions for
+[Windows](IMPLEMENTATION.md#windows), [ARMv7 and i686](IMPLEMENTATION.md#selecting-a-target).
 
 ### Python
 
@@ -30,10 +49,10 @@ In a CPython 3.9+ virtual environment, run `python3 -m pip install .`.
 ```python
 import vb64
 
-print(vb64.encode(b"seal"))     # b'c2VhbA=='
-print(vb64.decode("c2VhbA=="))  # b'seal'
+print(vb64.encode(b"seal"))          # b'c2VhbA=='
+print(vb64.decode("c2VhbA=="))       # b'seal'
 print(vb64.encode_url(b"\xfb\xff"))  # b'-_8'
-print(vb64.impl())              # Selected CPU implementation
+print(vb64.impl())                   # Selected CPU implementation
 ```
 
 Invalid Base64 raises `vb64.Error`. See the [Python API](python/README.md).
@@ -100,30 +119,45 @@ func main() {
 </details>
 
 <details>
-<summary><strong>Java</strong> · Java 22 and later, without JNI</summary>
+<summary><strong>Java</strong> · Build and run a round trip</summary>
+
+Save this as `Seal.java`. The [Java package](java/README.md) needs JDK 22 or
+later and uses no JNI.
 
 ```java
 import com.plaid.vb64.VerifiedBase64;
 
-String text = VerifiedBase64.encode("seal".getBytes()); // c2VhbA==
-byte[] data = VerifiedBase64.decode(text);              // the bytes of "seal"
+public class Seal {
+    public static void main(String[] args) {
+        String text = VerifiedBase64.encode("seal".getBytes());
+        System.out.println(text + " " + new String(VerifiedBase64.decode(text))); // c2VhbA== seal
+    }
+}
 ```
 
-Build the jar with `make java`. See the [Java package](java/README.md).
+```sh
+make java
+java --enable-native-access=ALL-UNNAMED -cp build/java/verified-base64.jar Seal.java
+```
 
 </details>
 
 <details>
-<summary><strong>TypeScript</strong> · Browsers and Node, through WebAssembly</summary>
+<summary><strong>TypeScript</strong> · Run a round trip</summary>
+
+Save this as `seal.ts`. The [TypeScript package](js/README.md) runs as
+WebAssembly and needs no C compiler. Node 24 or later runs the source directly.
 
 ```ts
-import { encode, decode } from "verified-base64";
+import { decode, encode } from "./js/src/index.ts";
 
-console.log(encode(new TextEncoder().encode("seal"))); // c2VhbA==
-console.log(new TextDecoder().decode(decode("c2VhbA=="))); // seal
+const text = encode(new TextEncoder().encode("seal"));
+console.log(text, new TextDecoder().decode(decode(text))); // c2VhbA== seal
 ```
 
-See the [TypeScript package](js/README.md).
+```sh
+node seal.ts
+```
 
 </details>
 
@@ -136,14 +170,16 @@ permitted memory and preserves the required registers. With public inputs
 such as length and buffer addresses held fixed, changing the input bytes
 leaves the modeled branches and memory addresses unchanged.
 
-A WebAssembly version of the same routines has the same proofs, apart from
-the registers, which a WebAssembly function cannot share with its caller.
+Four more routines target WebAssembly. They have the same proofs except the one
+about registers, because a WebAssembly function shares none with its caller.
 
 The proofs stop at the instruction model. The printer, toolchain, CPU dispatch,
-language bindings and actual hardware timing remain outside that guarantee.
+language bindings and actual hardware timing remain outside that guarantee. So
+does the machine code that an engine generates from WebAssembly.
 
-Run `make test` for native tests. With Lean installed through `elan`, run
-`make check-asm` to check the proofs and compare the generated assembly with
-the checked-in files.
+Run `make test` for the native tests, or `make go-test`, `make java-test`,
+`make js-test` or `make py-test` for a language. With Lean installed through
+`elan`, run `make check-asm` to check the proofs and compare the generated code
+with the checked-in files.
 
 **[Implementation guide](IMPLEMENTATION.md)** · [Target support](IMPLEMENTATION.md#target-guide) · [Tests](IMPLEMENTATION.md#building-and-testing) · [Benchmarks](IMPLEMENTATION.md#performance) · [MIT license](LICENSE)
