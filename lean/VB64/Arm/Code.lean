@@ -1,4 +1,5 @@
 import VB64.Arm.Isa
+import VB64.Alphabet
 
 /-
   AArch64 implementations (untrusted: everything here is proven correct).
@@ -7,13 +8,21 @@ import VB64.Arm.Isa
     size_t    vb64_encode_neon(uint8_t *dst, const uint8_t *src, size_t n)
     ptrdiff_t vb64_decode_neon(uint8_t *dst, const uint8_t *src, size_t n)
 
+  The alphabet is a parameter, and `Raw` programs leave out the padding.
+  `vb64url_encode_neon` and `vb64url_decode_neon` are the raw programs with
+  the URL-safe alphabet.
+
   Register roles: x0 dst cursor, x1 src cursor, x2 bytes remaining. These
   three are the only registers that steer addresses or branches. x3 (saved
   dst), x5..x17 and vector registers carry data. Only caller-saved
   registers are written (no x18, x19+, v8..v15).
 -/
 
+set_option linter.unusedSectionVars false
+
 namespace VB64.Arm
+
+variable [A : Alphabet]
 open Instr
 
 def tableLo : List Byte := (List.range 64).map fun c =>
@@ -68,18 +77,35 @@ def encTail2 : List Instr :=
   [ ldrb 5 1 0, ldrb 6 1 1, lsli 6 6 8, orr 5 5 6, insw 0 5 ] ++ encCore ++
   [ umovw 8 6, andm 8 8 24, movz 7 0x3d, lsli 7 7 24, orr 8 8 7, strw 8 0 0, addi 0 0 4 ]
 
+/-- The unpadded tails write 2 or 3 chars. -/
+def encTail1Raw : List Instr :=
+  [ ldrb 5 1 0, insw 0 5 ] ++ encCore ++ [ umovw 8 6, strh 8 0 0, addi 0 0 2 ]
+
+def encTail2Raw : List Instr :=
+  [ ldrb 5 1 0, ldrb 6 1 1, lsli 6 6 8, orr 5 5 6, insw 0 5 ] ++ encCore ++
+  [ umovw 8 6, strh 8 0 0, lsri 8 8 16, strb 8 0 2, addi 0 0 3 ]
+
+def encTail (pad : Bool) (r : Nat) : List Instr :=
+  match pad, r with
+  | true, 1 => encTail1
+  | true, _ => encTail2
+  | false, 1 => encTail1Raw
+  | false, _ => encTail2Raw
+
 def encSetup : List Instr := [addi 3 0 0, vtable 16 4 alphabet, vtable 20 4 encShuf, movi 31 63]
 
-def encodeBody : P :=
+def encodeBody (pad : Bool) : P :=
   .seq (.block encSetup) <|
   .seq (.while (.geu 2 48) (.block encNeonBody)) <|
   .seq (.while (.geu 2 16) (.block encVec12)) <|
   .seq (.while (.geu 2 3) (.block encScalarBody)) <|
-  .ite (.eqi 2 1) (.block encTail1) (.ite (.eqi 2 2) (.block encTail2) (.block []))
+  .ite (.eqi 2 1) (.block (encTail pad 1)) (.ite (.eqi 2 2) (.block (encTail pad 2)) (.block []))
 
 def encodeFinal : List Instr := [ sub 0 0 3 ]
 
-def encode : P := .seq encodeBody (.block encodeFinal)
+def encodeWith (pad : Bool) : P := .seq (encodeBody pad) (.block encodeFinal)
+def encode : P := encodeWith true
+def encodeRaw : P := encodeWith false
 
 /-! ## Decode -/
 
@@ -103,7 +129,7 @@ def decNeonBody : List Instr :=
     is outside the alphabet and 0 otherwise. Temps x9..x11. -/
 def decClassify : List Instr :=
   [ movz 7 0, movz 8 0, subi 8 8 1 ] ++
-  ([(65, 90, 0), (97, 122, 26), (48, 57, 52), (43, 43, 62), (47, 47, 63)].flatMap fun (lo, hi, base) =>
+  (runs.flatMap fun (lo, hi, base) =>
     [ subi 9 5 lo, movz 10 hi, sub 10 10 5, orr 11 9 10, asri 11 11 63,
       addi 9 9 base, bic 9 9 11, orr 7 7 9, and 8 8 11 ])
 
@@ -136,14 +162,18 @@ def decLast : List Instr :=
     andm 9 15 2, and 9 9 12, orr 6 6 9 ] ++
   storeGroup ++ [ addi 0 0 3 ]
 
+def decTables : List Instr := [vtable 16 4 tableLo, vtable 20 4 tableHi, movi 24 64]
+
 def decMain : P :=
-  .seq (.block [vtable 16 4 tableLo, vtable 20 4 tableHi, movi 24 64]) <|
+  .seq (.block decTables) <|
   .seq (.while (.geu 2 68) (.block decNeonBody)) <|
   .seq (.while (.geu 2 8) (.block decScalarBody)) <|
   .block decLast
 
+def decSetup : List Instr := [addi 3 0 0, movz 6 0, movz 12 0, movz 13 0, movi 25 0]
+
 def decodeBody : P :=
-  .seq (.block [addi 3 0 0, movz 6 0, movz 12 0, movz 13 0, movi 25 0]) <|
+  .seq (.block decSetup) <|
   .ite (.aligned4 2) (.ite (.eqi 2 0) (.block []) decMain) (.block [movz 6 1])
 
 /-- Branch-free result: length written, minus pads, or all ones on error. -/
@@ -153,6 +183,31 @@ def decodeFinal : List Instr :=
     sub 0 0 3, add 0 0 12, add 0 0 13, orr 0 0 9 ]
 
 def decode : P := .seq decodeBody (.block decodeFinal)
+
+/-! ### Without padding
+
+Every full quad is plain, so the loops run to the end and leave 0 to 3 chars. -/
+
+/-- Two chars → one byte. The low 4 bits of the 12-bit group must be zero. -/
+def decTwo : List Instr :=
+  [ movz 17 0 ] ++ decChar 0 ++ decChar 1 ++
+  [ andm 9 17 4, orr 6 6 9, lsri 9 17 4, strb 9 0 0, addi 0 0 1 ]
+
+/-- Three chars → two bytes. The low 2 bits of the 18-bit group must be zero. -/
+def decThree : List Instr :=
+  [ movz 17 0 ] ++ decChar 0 ++ decChar 1 ++ decChar 2 ++
+  [ andm 9 17 2, orr 6 6 9, lsri 9 17 10, strb 9 0 0, lsri 9 17 2, strb 9 0 1, addi 0 0 2 ]
+
+def decodeRawBody : P :=
+  .seq (.block decSetup) <|
+  .seq (.block decTables) <|
+  .seq (.while (.geu 2 64) (.block decNeonBody)) <|
+  .seq (.while (.geu 2 4) (.block decScalarBody)) <|
+  .ite (.eqi 2 3) (.block decThree) <|
+  .ite (.eqi 2 2) (.block decTwo) <|
+  .ite (.eqi 2 1) (.block [movz 6 1]) (.block [])
+
+def decodeRaw : P := .seq decodeRawBody (.block decodeFinal)
 
 /-! ## Running under PSTATE.DIT
 
@@ -166,5 +221,7 @@ def withDit (p : P) : P := .seq (.block [mrsDit 4]) (.seq ditOn (.seq p ditOff))
 
 def encodeDit : P := withDit encode
 def decodeDit : P := withDit decode
+def encodeRawDit : P := withDit encodeRaw
+def decodeRawDit : P := withDit decodeRaw
 
 end VB64.Arm

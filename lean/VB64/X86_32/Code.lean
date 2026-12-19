@@ -13,13 +13,20 @@ import VB64.X86.Code
     vb64_encode_i686_ssse3 / vb64_decode_i686_ssse3   SSSE3 fast path + scalar remainder
     vb64_encode_i686       / vb64_decode_i686         integer-only i686 baseline
 
+  The alphabet is a parameter, and `Raw` programs leave out the padding. The
+  `vb64url_*` symbols are the raw programs with the URL-safe alphabet.
+
   edi (dst), esi (src), ebp (n) and esp are the only registers that steer
   addresses or branches. The scalar code keeps data in eax, ecx, edx, ebx.
   The dst start is reloaded from its argument slot for the return value.
 -/
 
+set_option linter.unusedSectionVars false
+
 namespace VB64.X86_32
 open Instr
+
+variable [A : Alphabet]
 
 def eax : Reg := 0
 def ecx : Reg := 1
@@ -78,8 +85,8 @@ def encMap : List Instr :=
   [ xor edx edx,
     movi ebx 25, sub ebx ecx, sari ebx 31, andi ebx 6, add edx ebx,
     movi ebx 51, sub ebx ecx, sari ebx 31, andi ebx 75, sub edx ebx,
-    movi ebx 61, sub ebx ecx, sari ebx 31, andi ebx 15, sub edx ebx,
-    movi ebx 62, sub ebx ecx, sari ebx 31, andi ebx 3, add edx ebx,
+    movi ebx 61, sub ebx ecx, sari ebx 31, andi ebx (58 - char62), sub edx ebx,
+    movi ebx 62, sub ebx ecx, sari ebx 31, andi ebx (char63 - char62 - 1), add edx ebx,
     add ecx edx, addi ecx 65 ]
 
 /-- Sextet `k` of the 24-bit group in eax, stored as char `k` at edi. -/
@@ -99,27 +106,55 @@ def encTail2 : List Instr :=
   [ ldb eax esi 0, shli eax 16, ldb ecx esi 1, shli ecx 8, or eax ecx ] ++
   encSextet 0 ++ encSextet 1 ++ encSextet 2 ++ [ movi ecx 61, stb edi 3 ecx, addi edi 4 ]
 
-def encScalarPart : P :=
+/-- The unpadded tails write 2 or 3 chars. -/
+def encTail1Raw : List Instr :=
+  [ ldb eax esi 0, shli eax 16 ] ++ encSextet 0 ++ encSextet 1 ++ [ addi edi 2 ]
+
+def encTail2Raw : List Instr :=
+  [ ldb eax esi 0, shli eax 16, ldb ecx esi 1, shli ecx 8, or eax ecx ] ++
+  encSextet 0 ++ encSextet 1 ++ encSextet 2 ++ [ addi edi 3 ]
+
+def encTail (pad : Bool) (r : Nat) : List Instr :=
+  match pad, r with
+  | true, 1 => encTail1
+  | true, _ => encTail2
+  | false, 1 => encTail1Raw
+  | false, _ => encTail2Raw
+
+def encScalarPart (pad : Bool) : P :=
   .seq (.while (.geu ebp 3) (.block encScalarBody)) <|
-  .ite (.eqi ebp 1) (.block encTail1) (.ite (.eqi ebp 2) (.block encTail2) (.block []))
+  .ite (.eqi ebp 1) (.block (encTail pad 1)) (.ite (.eqi ebp 2) (.block (encTail pad 2)) (.block []))
 
 def encodeWith (tbls : List (List Byte)) (main : P) : P :=
   .seq (.block (prologue tbls)) (.seq main (.block (retLen tbls ++ epilogue tbls)))
 
-def encodeSsse3 : P :=
+def encodeSsse3With (pad : Bool) : P :=
   encodeWith encTbls
-    (.seq (.block encResident) (.seq (.while (.geu ebp 16) (.block encSseBody)) encScalarPart))
+    (.seq (.block encResident) (.seq (.while (.geu ebp 16) (.block encSseBody)) (encScalarPart pad)))
 
-def encodeScalar : P := encodeWith [] encScalarPart
+def encodeSsse3 : P := encodeSsse3With true
+def encodeRawSsse3 : P := encodeSsse3With false
+
+def encodeScalarWith (pad : Bool) : P := encodeWith [] (encScalarPart pad)
+
+def encodeScalar : P := encodeScalarWith true
+def encodeRawScalar : P := encodeScalarWith false
 
 /-! ## Decode -/
 
 def decTbls : List (List Byte) :=
-  [ X86.splat 0x0f, X86.decLutLo, X86.decLutHi, X86.splat 0x2f, X86.decLutRoll, X86.words 0x0140,
+  [ X86.splat 0x0f, X86.decLutLo, X86.decLutHi, X86.splat X86.decCmp, X86.decLutRoll, X86.words 0x0140,
     X86.dwords 0x00011000, X86.decPack ]
 
 /-- Resident constants: nibble mask, multiply-add constant and pack shuffle; xmm4 accumulates errors. -/
 def decResident : List Instr := [ loadu 5 esp 0, loadu 6 esp 80, loadu 7 esp 112, pxor 4 4 ]
+
+/-- xmm2 := index into `decLutRoll`, as `X86.decIndex` computes it: chars in
+    xmm0, high nibbles in xmm1, the compare constant at esp + 48. -/
+def decIndex : List Instr :=
+  match A with
+  | .std => [ movdqa 2 0, loadu 3 esp 48, pcmpeqb 2 3, paddb 2 1 ]
+  | .url => [ loadu 2 esp 48, pcmpgtb 2 0, paddb 2 1 ]
 
 /-- 16 chars → 12 bytes. Invalid chars leave non-zero bytes in xmm4. -/
 def decSseBody : List Instr :=
@@ -128,9 +163,8 @@ def decSseBody : List Instr :=
     movdqa 2 0, pand 2 5,
     loadu 3 esp 16, pshufb 3 2,
     loadu 2 esp 32, pshufb 2 1,
-    pand 3 2, por 4 3,
-    movdqa 2 0, loadu 3 esp 48, pcmpeqb 2 3, paddb 2 1,
-    loadu 3 esp 64, pshufb 3 2,
+    pand 3 2, por 4 3 ] ++ decIndex ++
+  [ loadu 3 esp 64, pshufb 3 2,
     paddb 0 3,
     pmaddubsw 0 6, loadu 1 esp 96, pmaddwd 0 1, pshufb 0 7,
     storeq edi 0 0, psrldq 0 8, stored edi 8 0,
@@ -148,8 +182,7 @@ def rngBlk (k lo hi base : Nat) : List Instr :=
 /-- Shift the accumulator left by 6 and classify char `k`; bit 31 of eax is
     then set iff the char is in the alphabet. -/
 def decCharA (k : Nat) : List Instr :=
-  [ shli eax 6 ] ++ rngBlk k 65 90 0 ++ rngBlk k 97 122 26 ++ rngBlk k 48 57 52 ++ rngBlk k 43 43 62 ++
-    rngBlk k 47 47 63
+  [ shli eax 6 ] ++ runs.flatMap fun (lo, hi, base) => rngBlk k lo hi base
 
 /-- edx |= 1 unless bit 31 of eax is set. -/
 def flagErr : List Instr := [ mov ebx eax, Instr.not ebx, shri ebx 31, or edx ebx ]
@@ -204,5 +237,42 @@ def decodeSsse3 : P :=
     (.seq (.while (.geu ebp 20) (.block decSseBody)) (.seq (.block decFold) decScalarPart))
 
 def decodeScalar : P := decodeWith [] [] decScalarPart
+
+/-! ### Without padding
+
+Every full quad is plain, so the loops run to the end and leave 0 to 3 chars. -/
+
+/-- edx |= the bits of the group in eax that `mask` selects, which must be zero. -/
+def chkLow (mask : Nat) : List Instr := [ mov ebx eax, andi ebx mask, or edx ebx ]
+
+/-- Two chars → one byte. The low 4 bits of the 12-bit group must be zero. -/
+def decTwo : List Instr :=
+  [ xor eax eax ] ++ decChar 0 ++ decChar 1 ++ chkLow 15 ++
+  [ shri eax 4, stb edi 0 eax, addi edi 1 ]
+
+/-- Three chars → two bytes. The low 2 bits of the 18-bit group must be zero. -/
+def decThree : List Instr :=
+  [ xor eax eax ] ++ decChar 0 ++ decChar 1 ++ decChar 2 ++ chkLow 3 ++
+  [ mov ebx eax, shri ebx 10, stb edi 0 ebx, shri eax 2, stb edi 1 eax, addi edi 2 ]
+
+/-- There are no pads for `decFinal` to subtract. -/
+def noPads : List Instr := [ xor ebx ebx ]
+
+def decRawPart : P :=
+  .seq (.while (.geu ebp 4) (.block decScalarBody)) <|
+  .seq (.ite (.eqi ebp 3) (.block decThree) <|
+    .ite (.eqi ebp 2) (.block decTwo) <|
+    .ite (.eqi ebp 1) (.block decBad) (.block []))
+  (.block noPads)
+
+def decodeRawWith (tbls : List (List Byte)) (setup : List Instr) (main : P) : P :=
+  .seq (.block (prologue tbls ++ [ xor edx edx ] ++ setup))
+    (.seq main (.block (decFinal tbls ++ epilogue tbls)))
+
+def decodeRawSsse3 : P :=
+  decodeRawWith decTbls decResident
+    (.seq (.while (.geu ebp 16) (.block decSseBody)) (.seq (.block decFold) decRawPart))
+
+def decodeRawScalar : P := decodeRawWith [] [] decRawPart
 
 end VB64.X86_32

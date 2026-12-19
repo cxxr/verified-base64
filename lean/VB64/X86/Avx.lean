@@ -9,6 +9,8 @@ set_option linter.unusedSimpArgs false
 namespace VB64.X86
 open Instr
 
+variable [A : Alphabet]
+
 def vupd (f : X → V) (d : X) (v : V) : X → V := fun i => if i = d then v else f i
 
 /-- A straight-line run of register-to-register vector operations on one
@@ -196,13 +198,13 @@ theorem vzu_inv (s₀ s : State) (j : Nat) (h : EncInv s₀ j s ∧ AvxRegs s) :
   obtain ⟨hI, hA⟩ := h
   exact ⟨⟨hI.mod3, hI.le, hI.di, hI.si, hI.dx, hI.d8, hI.mem⟩, encRegs_of (s := s) (s' := isa.runBlock [vzeroupper] s) (fun k _ => rfl) hA.lo⟩
 
-/-- Functional correctness of `vb64_encode_avx2`. -/
-theorem encodeAvx2_correct (s₀ : State) (hp : EncPre s₀) :
-    isa.Terminates encodeAvx2 s₀ (fun s' =>
-      s'.r rax = BitVec.ofNat 64 (encLen (s₀.r rdx).toNat) ∧
-      s'.mem = s₀.mem.write (s₀.r rdi) (VB64.encode (s₀.mem.read (s₀.r rsi) (s₀.r rdx).toNat))) := by
+/-- Functional correctness of the AVX2 encoders. -/
+theorem encodeAvx2With_correct (pad : Bool) (s₀ : State) (hp : EncPre pad s₀) :
+    isa.Terminates (encodeAvx2With pad) s₀ (fun s' =>
+      s'.r rax = BitVec.ofNat 64 (encCap pad (s₀.r rdx).toNat) ∧
+      s'.mem = s₀.mem.write (s₀.r rdi) (enc pad (s₀.mem.read (s₀.r rsi) (s₀.r rdx).toNat))) := by
   have hn := (s₀.r rdx).isLt
-  apply Isa.seq_rule (EncDone s₀) _ (fun s h => Isa.block_rule (enc_final s₀ s h))
+  apply Isa.seq_rule (EncDone pad s₀) _ (fun s h => Isa.block_rule (enc_final pad s₀ s h))
   apply Isa.seq_rule (fun s => EncInv s₀ 0 s ∧ AvxRegs s)
   · apply Isa.block_rule
     refine ⟨?_, enc_avx_setup s₀⟩
@@ -218,7 +220,7 @@ theorem encodeAvx2_correct (s₀ : State) (hp : EncPre s₀) :
         apply Isa.block_rule
         have hle := hI.le; have hm3 := hI.mod3
         have hsrc := hp.src; have hdst := hp.dst; have hdj := hp.disj
-        unfold encLen at hdst hdj
+        have hcap := encCap_ge pad (s₀.r rdx).toNat
         have hsi : (s.r rsi).toNat = (s₀.r rsi).toNat + 48 * k := by
           rw [hI.si, toNat_add_of_lt (by omega)]
         have hdi : (s.r rdi).toNat = (s₀.r rdi).toNat + 48 * k / 3 * 4 := by
@@ -230,6 +232,20 @@ theorem encodeAvx2_correct (s₀ : State) (hp : EncPre s₀) :
     · rintro s ⟨j, hj⟩
       apply Isa.seq_rule (fun s => ∃ j, EncInv s₀ j s ∧ EncRegs s)
       · exact Isa.block_rule ⟨j, vzu_inv s₀ s j hj⟩
-      · intro s h; exact enc_sse_part s₀ hp s h
+      · intro s h; exact enc_sse_part pad s₀ hp s h
+
+/-- `vb64_encode_avx2`. -/
+theorem encodeAvx2_correct (s₀ : State) (hp : EncPre true s₀) :
+    isa.Terminates encodeAvx2 s₀ (fun s' =>
+      s'.r rax = BitVec.ofNat 64 (encCap true (s₀.r rdx).toNat) ∧
+      s'.mem = s₀.mem.write (s₀.r rdi) (VB64.encode (s₀.mem.read (s₀.r rsi) (s₀.r rdx).toNat))) :=
+  encodeAvx2With_correct true s₀ hp
+
+/-- `vb64url_encode_avx2`. -/
+theorem encodeRawAvx2_correct (s₀ : State) (hp : EncPre false s₀) :
+    isa.Terminates encodeRawAvx2 s₀ (fun s' =>
+      s'.r rax = BitVec.ofNat 64 (encCap false (s₀.r rdx).toNat) ∧
+      s'.mem = s₀.mem.write (s₀.r rdi) (VB64.encodeRaw (s₀.mem.read (s₀.r rsi) (s₀.r rdx).toNat))) :=
+  encodeAvx2With_correct false s₀ hp
 
 end VB64.X86

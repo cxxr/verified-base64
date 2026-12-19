@@ -3269,6 +3269,3371 @@ Lvb64_decode_avx2_13:
 Lvb64_decode_avx2_14:
 .byte 0x2, 0x1, 0x0, 0x6, 0x5, 0x4, 0xa, 0x9, 0x8, 0xe, 0xd, 0xc, 0x80, 0x80, 0x80, 0x80
 
+.text
+.p2align 4
+.globl SYM(vb64url_encode_ssse3)
+SYM(vb64url_encode_ssse3):
+    mov r8, rdi
+    movdqa xmm7, xmmword ptr [rip + Lvb64url_encode_ssse3_1]
+    movdqa xmm8, xmmword ptr [rip + Lvb64url_encode_ssse3_2]
+    movdqa xmm9, xmmword ptr [rip + Lvb64url_encode_ssse3_3]
+    movdqa xmm10, xmmword ptr [rip + Lvb64url_encode_ssse3_4]
+    movdqa xmm11, xmmword ptr [rip + Lvb64url_encode_ssse3_5]
+    movdqa xmm12, xmmword ptr [rip + Lvb64url_encode_ssse3_6]
+    movdqa xmm13, xmmword ptr [rip + Lvb64url_encode_ssse3_7]
+    movdqa xmm14, xmmword ptr [rip + Lvb64url_encode_ssse3_8]
+    movdqa xmm15, xmmword ptr [rip + Lvb64url_encode_ssse3_9]
+    jmp Lvb64url_encode_ssse3_11
+.p2align 4
+Lvb64url_encode_ssse3_10:
+    movdqu xmm0, xmmword ptr [rsi + 0]
+    pshufb xmm0, xmm7
+    movdqa xmm1, xmm0
+    pand xmm1, xmm8
+    pmulhuw xmm1, xmm9
+    pand xmm0, xmm10
+    pmullw xmm0, xmm11
+    por xmm0, xmm1
+    movdqa xmm1, xmm0
+    psubusb xmm1, xmm12
+    movdqa xmm2, xmm13
+    pcmpgtb xmm2, xmm0
+    pand xmm2, xmm14
+    por xmm1, xmm2
+    movdqa xmm2, xmm15
+    pshufb xmm2, xmm1
+    paddb xmm0, xmm2
+    movdqu xmmword ptr [rdi + 0], xmm0
+    movdqu xmm3, xmmword ptr [rsi + 12]
+    pshufb xmm3, xmm7
+    movdqa xmm4, xmm3
+    pand xmm4, xmm8
+    pmulhuw xmm4, xmm9
+    pand xmm3, xmm10
+    pmullw xmm3, xmm11
+    por xmm3, xmm4
+    movdqa xmm4, xmm3
+    psubusb xmm4, xmm12
+    movdqa xmm5, xmm13
+    pcmpgtb xmm5, xmm3
+    pand xmm5, xmm14
+    por xmm4, xmm5
+    movdqa xmm5, xmm15
+    pshufb xmm5, xmm4
+    paddb xmm3, xmm5
+    movdqu xmmword ptr [rdi + 16], xmm3
+    add rsi, 24
+    add rdi, 32
+    sub rdx, 24
+Lvb64url_encode_ssse3_11:
+    cmp rdx, 28
+    jae Lvb64url_encode_ssse3_10
+    jmp Lvb64url_encode_ssse3_52
+.p2align 4
+Lvb64url_encode_ssse3_51:
+    movzx eax, byte ptr [rsi + 0]
+    shl rax, 16
+    movzx ecx, byte ptr [rsi + 1]
+    shl rcx, 8
+    or rax, rcx
+    movzx ecx, byte ptr [rsi + 2]
+    or rax, rcx
+    mov rcx, rax
+    shr rcx, 18
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 0], cl
+    mov rcx, rax
+    shr rcx, 12
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 1], cl
+    mov rcx, rax
+    shr rcx, 6
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 2], cl
+    mov rcx, rax
+    shr rcx, 0
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 3], cl
+    add rdi, 4
+    add rsi, 3
+    sub rdx, 3
+Lvb64url_encode_ssse3_52:
+    cmp rdx, 3
+    jae Lvb64url_encode_ssse3_51
+    cmp rdx, 1
+    jne Lvb64url_encode_ssse3_171
+    movzx eax, byte ptr [rsi + 0]
+    shl rax, 16
+    mov rcx, rax
+    shr rcx, 18
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 0], cl
+    mov rcx, rax
+    shr rcx, 12
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 1], cl
+    add rdi, 2
+    jmp Lvb64url_encode_ssse3_172
+Lvb64url_encode_ssse3_171:
+    cmp rdx, 2
+    jne Lvb64url_encode_ssse3_230
+    movzx eax, byte ptr [rsi + 0]
+    shl rax, 16
+    movzx ecx, byte ptr [rsi + 1]
+    shl rcx, 8
+    or rax, rcx
+    mov rcx, rax
+    shr rcx, 18
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 0], cl
+    mov rcx, rax
+    shr rcx, 12
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 1], cl
+    mov rcx, rax
+    shr rcx, 6
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 2], cl
+    add rdi, 3
+    jmp Lvb64url_encode_ssse3_231
+Lvb64url_encode_ssse3_230:
+Lvb64url_encode_ssse3_231:
+Lvb64url_encode_ssse3_172:
+    mov rax, rdi
+    sub rax, r8
+    ret
+.p2align 4
+Lvb64url_encode_ssse3_1:
+.byte 0x1, 0x0, 0x2, 0x1, 0x4, 0x3, 0x5, 0x4, 0x7, 0x6, 0x8, 0x7, 0xa, 0x9, 0xb, 0xa
+.p2align 4
+Lvb64url_encode_ssse3_2:
+.byte 0x0, 0xfc, 0xc0, 0xf, 0x0, 0xfc, 0xc0, 0xf, 0x0, 0xfc, 0xc0, 0xf, 0x0, 0xfc, 0xc0, 0xf
+.p2align 4
+Lvb64url_encode_ssse3_3:
+.byte 0x40, 0x0, 0x0, 0x4, 0x40, 0x0, 0x0, 0x4, 0x40, 0x0, 0x0, 0x4, 0x40, 0x0, 0x0, 0x4
+.p2align 4
+Lvb64url_encode_ssse3_4:
+.byte 0xf0, 0x3, 0x3f, 0x0, 0xf0, 0x3, 0x3f, 0x0, 0xf0, 0x3, 0x3f, 0x0, 0xf0, 0x3, 0x3f, 0x0
+.p2align 4
+Lvb64url_encode_ssse3_5:
+.byte 0x10, 0x0, 0x0, 0x1, 0x10, 0x0, 0x0, 0x1, 0x10, 0x0, 0x0, 0x1, 0x10, 0x0, 0x0, 0x1
+.p2align 4
+Lvb64url_encode_ssse3_6:
+.byte 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33
+.p2align 4
+Lvb64url_encode_ssse3_7:
+.byte 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a
+.p2align 4
+Lvb64url_encode_ssse3_8:
+.byte 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd
+.p2align 4
+Lvb64url_encode_ssse3_9:
+.byte 0x47, 0xfc, 0xfc, 0xfc, 0xfc, 0xfc, 0xfc, 0xfc, 0xfc, 0xfc, 0xfc, 0xef, 0x20, 0x41, 0x0, 0x0
+
+.text
+.p2align 4
+.globl SYM(vb64url_decode_ssse3)
+SYM(vb64url_decode_ssse3):
+    mov r8, rdi
+    pxor xmm6, xmm6
+    xor r9, r9
+    movdqa xmm7, xmmword ptr [rip + Lvb64url_decode_ssse3_3]
+    movdqa xmm8, xmmword ptr [rip + Lvb64url_decode_ssse3_4]
+    movdqa xmm9, xmmword ptr [rip + Lvb64url_decode_ssse3_5]
+    movdqa xmm10, xmmword ptr [rip + Lvb64url_decode_ssse3_6]
+    movdqa xmm11, xmmword ptr [rip + Lvb64url_decode_ssse3_7]
+    movdqa xmm12, xmmword ptr [rip + Lvb64url_decode_ssse3_8]
+    movdqa xmm13, xmmword ptr [rip + Lvb64url_decode_ssse3_9]
+    movdqa xmm14, xmmword ptr [rip + Lvb64url_decode_ssse3_10]
+    jmp Lvb64url_decode_ssse3_12
+.p2align 4
+Lvb64url_decode_ssse3_11:
+    movdqu xmm0, xmmword ptr [rsi + 0]
+    movdqa xmm1, xmm0
+    psrld xmm1, 4
+    pand xmm1, xmm7
+    movdqa xmm2, xmm0
+    pand xmm2, xmm7
+    movdqa xmm3, xmm8
+    pshufb xmm3, xmm2
+    movdqa xmm4, xmm9
+    pshufb xmm4, xmm1
+    pand xmm3, xmm4
+    por xmm6, xmm3
+    movdqa xmm4, xmm10
+    pcmpgtb xmm4, xmm0
+    paddb xmm4, xmm1
+    movdqa xmm5, xmm11
+    pshufb xmm5, xmm4
+    paddb xmm0, xmm5
+    pmaddubsw xmm0, xmm12
+    pmaddwd xmm0, xmm13
+    pshufb xmm0, xmm14
+    movq qword ptr [rdi + 0], xmm0
+    psrldq xmm0, 8
+    movd dword ptr [rdi + 8], xmm0
+    add rsi, 16
+    add rdi, 12
+    sub rdx, 16
+Lvb64url_decode_ssse3_12:
+    cmp rdx, 16
+    jae Lvb64url_decode_ssse3_11
+    jmp Lvb64url_decode_ssse3_41
+.p2align 4
+Lvb64url_decode_ssse3_40:
+    xor rax, rax
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 0]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 1]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 2]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 3]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    mov r10, rax
+    shr r10, 16
+    mov byte ptr [rdi + 0], r10b
+    mov r10, rax
+    shr r10, 8
+    mov byte ptr [rdi + 1], r10b
+    mov byte ptr [rdi + 2], al
+    shr rax, 24
+    movq xmm5, rax
+    por xmm6, xmm5
+    add rsi, 4
+    add rdi, 3
+    sub rdx, 4
+Lvb64url_decode_ssse3_41:
+    cmp rdx, 4
+    jae Lvb64url_decode_ssse3_40
+    cmp rdx, 3
+    jne Lvb64url_decode_ssse3_332
+    xor rax, rax
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 0]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 1]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 2]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    mov r10, rax
+    and r10, 3
+    movq xmm5, r10
+    por xmm6, xmm5
+    mov r10, rax
+    shr r10, 10
+    mov byte ptr [rdi + 0], r10b
+    mov r10, rax
+    shr r10, 2
+    mov byte ptr [rdi + 1], r10b
+    shr rax, 24
+    movq xmm5, rax
+    por xmm6, xmm5
+    add rdi, 2
+    jmp Lvb64url_decode_ssse3_333
+Lvb64url_decode_ssse3_332:
+    cmp rdx, 2
+    jne Lvb64url_decode_ssse3_556
+    xor rax, rax
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 0]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 1]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    mov r10, rax
+    and r10, 15
+    movq xmm5, r10
+    por xmm6, xmm5
+    mov r10, rax
+    shr r10, 4
+    mov byte ptr [rdi + 0], r10b
+    shr rax, 24
+    movq xmm5, rax
+    por xmm6, xmm5
+    add rdi, 1
+    jmp Lvb64url_decode_ssse3_557
+Lvb64url_decode_ssse3_556:
+    cmp rdx, 1
+    jne Lvb64url_decode_ssse3_708
+    mov rax, 1
+    movq xmm5, rax
+    por xmm6, xmm5
+    jmp Lvb64url_decode_ssse3_709
+Lvb64url_decode_ssse3_708:
+Lvb64url_decode_ssse3_709:
+Lvb64url_decode_ssse3_557:
+Lvb64url_decode_ssse3_333:
+    pxor xmm5, xmm5
+    pcmpeqb xmm5, xmm6
+    pmovmskb eax, xmm5
+    mov rcx, 65535
+    xor rax, rcx
+    mov rcx, 0
+    sub rcx, rax
+    or rcx, rax
+    sar rcx, 63
+    mov rax, rdi
+    sub rax, r8
+    sub rax, r9
+    or rax, rcx
+    ret
+.p2align 4
+Lvb64url_decode_ssse3_3:
+.byte 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf
+.p2align 4
+Lvb64url_decode_ssse3_4:
+.byte 0x15, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x13, 0x3b, 0x3b, 0x3a, 0x3b, 0x33
+.p2align 4
+Lvb64url_decode_ssse3_5:
+.byte 0x10, 0x10, 0x1, 0x2, 0x4, 0x8, 0x4, 0x20, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10
+.p2align 4
+Lvb64url_decode_ssse3_6:
+.byte 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f
+.p2align 4
+Lvb64url_decode_ssse3_7:
+.byte 0x0, 0x11, 0x4, 0xbf, 0xbf, 0xe0, 0xb9, 0xb9, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0
+.p2align 4
+Lvb64url_decode_ssse3_8:
+.byte 0x40, 0x1, 0x40, 0x1, 0x40, 0x1, 0x40, 0x1, 0x40, 0x1, 0x40, 0x1, 0x40, 0x1, 0x40, 0x1
+.p2align 4
+Lvb64url_decode_ssse3_9:
+.byte 0x0, 0x10, 0x1, 0x0, 0x0, 0x10, 0x1, 0x0, 0x0, 0x10, 0x1, 0x0, 0x0, 0x10, 0x1, 0x0
+.p2align 4
+Lvb64url_decode_ssse3_10:
+.byte 0x2, 0x1, 0x0, 0x6, 0x5, 0x4, 0xa, 0x9, 0x8, 0xe, 0xd, 0xc, 0x80, 0x80, 0x80, 0x80
+
+.text
+.p2align 4
+.globl SYM(vb64url_encode_x64)
+SYM(vb64url_encode_x64):
+    mov r8, rdi
+    jmp Lvb64url_encode_x64_2
+.p2align 4
+Lvb64url_encode_x64_1:
+    movzx eax, byte ptr [rsi + 0]
+    shl rax, 16
+    movzx ecx, byte ptr [rsi + 1]
+    shl rcx, 8
+    or rax, rcx
+    movzx ecx, byte ptr [rsi + 2]
+    or rax, rcx
+    mov rcx, rax
+    shr rcx, 18
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 0], cl
+    mov rcx, rax
+    shr rcx, 12
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 1], cl
+    mov rcx, rax
+    shr rcx, 6
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 2], cl
+    mov rcx, rax
+    shr rcx, 0
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 3], cl
+    add rdi, 4
+    add rsi, 3
+    sub rdx, 3
+Lvb64url_encode_x64_2:
+    cmp rdx, 3
+    jae Lvb64url_encode_x64_1
+    cmp rdx, 1
+    jne Lvb64url_encode_x64_121
+    movzx eax, byte ptr [rsi + 0]
+    shl rax, 16
+    mov rcx, rax
+    shr rcx, 18
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 0], cl
+    mov rcx, rax
+    shr rcx, 12
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 1], cl
+    add rdi, 2
+    jmp Lvb64url_encode_x64_122
+Lvb64url_encode_x64_121:
+    cmp rdx, 2
+    jne Lvb64url_encode_x64_180
+    movzx eax, byte ptr [rsi + 0]
+    shl rax, 16
+    movzx ecx, byte ptr [rsi + 1]
+    shl rcx, 8
+    or rax, rcx
+    mov rcx, rax
+    shr rcx, 18
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 0], cl
+    mov rcx, rax
+    shr rcx, 12
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 1], cl
+    mov rcx, rax
+    shr rcx, 6
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 2], cl
+    add rdi, 3
+    jmp Lvb64url_encode_x64_181
+Lvb64url_encode_x64_180:
+Lvb64url_encode_x64_181:
+Lvb64url_encode_x64_122:
+    mov rax, rdi
+    sub rax, r8
+    ret
+
+.text
+.p2align 4
+.globl SYM(vb64url_decode_x64)
+SYM(vb64url_decode_x64):
+    mov r8, rdi
+    pxor xmm6, xmm6
+    xor r9, r9
+    jmp Lvb64url_decode_x64_4
+.p2align 4
+Lvb64url_decode_x64_3:
+    xor rax, rax
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 0]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 1]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 2]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 3]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    mov r10, rax
+    shr r10, 16
+    mov byte ptr [rdi + 0], r10b
+    mov r10, rax
+    shr r10, 8
+    mov byte ptr [rdi + 1], r10b
+    mov byte ptr [rdi + 2], al
+    shr rax, 24
+    movq xmm5, rax
+    por xmm6, xmm5
+    add rsi, 4
+    add rdi, 3
+    sub rdx, 4
+Lvb64url_decode_x64_4:
+    cmp rdx, 4
+    jae Lvb64url_decode_x64_3
+    cmp rdx, 3
+    jne Lvb64url_decode_x64_295
+    xor rax, rax
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 0]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 1]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 2]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    mov r10, rax
+    and r10, 3
+    movq xmm5, r10
+    por xmm6, xmm5
+    mov r10, rax
+    shr r10, 10
+    mov byte ptr [rdi + 0], r10b
+    mov r10, rax
+    shr r10, 2
+    mov byte ptr [rdi + 1], r10b
+    shr rax, 24
+    movq xmm5, rax
+    por xmm6, xmm5
+    add rdi, 2
+    jmp Lvb64url_decode_x64_296
+Lvb64url_decode_x64_295:
+    cmp rdx, 2
+    jne Lvb64url_decode_x64_519
+    xor rax, rax
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 0]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 1]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    mov r10, rax
+    and r10, 15
+    movq xmm5, r10
+    por xmm6, xmm5
+    mov r10, rax
+    shr r10, 4
+    mov byte ptr [rdi + 0], r10b
+    shr rax, 24
+    movq xmm5, rax
+    por xmm6, xmm5
+    add rdi, 1
+    jmp Lvb64url_decode_x64_520
+Lvb64url_decode_x64_519:
+    cmp rdx, 1
+    jne Lvb64url_decode_x64_671
+    mov rax, 1
+    movq xmm5, rax
+    por xmm6, xmm5
+    jmp Lvb64url_decode_x64_672
+Lvb64url_decode_x64_671:
+Lvb64url_decode_x64_672:
+Lvb64url_decode_x64_520:
+Lvb64url_decode_x64_296:
+    pxor xmm5, xmm5
+    pcmpeqb xmm5, xmm6
+    pmovmskb eax, xmm5
+    mov rcx, 65535
+    xor rax, rcx
+    mov rcx, 0
+    sub rcx, rax
+    or rcx, rax
+    sar rcx, 63
+    mov rax, rdi
+    sub rax, r8
+    sub rax, r9
+    or rax, rcx
+    ret
+
+.text
+.p2align 4
+.globl SYM(vb64url_encode_avx2)
+SYM(vb64url_encode_avx2):
+    mov r8, rdi
+    vbroadcasti128 ymm7, xmmword ptr [rip + Lvb64url_encode_avx2_1]
+    vbroadcasti128 ymm8, xmmword ptr [rip + Lvb64url_encode_avx2_2]
+    vbroadcasti128 ymm9, xmmword ptr [rip + Lvb64url_encode_avx2_3]
+    vbroadcasti128 ymm10, xmmword ptr [rip + Lvb64url_encode_avx2_4]
+    vbroadcasti128 ymm11, xmmword ptr [rip + Lvb64url_encode_avx2_5]
+    vbroadcasti128 ymm12, xmmword ptr [rip + Lvb64url_encode_avx2_6]
+    vbroadcasti128 ymm13, xmmword ptr [rip + Lvb64url_encode_avx2_7]
+    vbroadcasti128 ymm14, xmmword ptr [rip + Lvb64url_encode_avx2_8]
+    vbroadcasti128 ymm15, xmmword ptr [rip + Lvb64url_encode_avx2_9]
+    jmp Lvb64url_encode_avx2_11
+.p2align 4
+Lvb64url_encode_avx2_10:
+    vmovdqu xmm0, xmmword ptr [rsi + 0]
+    vinserti128 ymm0, ymm0, xmmword ptr [rsi + 12], 1
+    vpshufb ymm0, ymm0, ymm7
+    vmovdqa ymm1, ymm0
+    vpand ymm1, ymm1, ymm8
+    vpmulhuw ymm1, ymm1, ymm9
+    vpand ymm0, ymm0, ymm10
+    vpmullw ymm0, ymm0, ymm11
+    vpor ymm0, ymm0, ymm1
+    vmovdqa ymm1, ymm0
+    vpsubusb ymm1, ymm1, ymm12
+    vmovdqa ymm2, ymm13
+    vpcmpgtb ymm2, ymm2, ymm0
+    vpand ymm2, ymm2, ymm14
+    vpor ymm1, ymm1, ymm2
+    vmovdqa ymm2, ymm15
+    vpshufb ymm2, ymm2, ymm1
+    vpaddb ymm0, ymm0, ymm2
+    vmovdqu ymmword ptr [rdi + 0], ymm0
+    vmovdqu xmm3, xmmword ptr [rsi + 24]
+    vinserti128 ymm3, ymm3, xmmword ptr [rsi + 36], 1
+    vpshufb ymm3, ymm3, ymm7
+    vmovdqa ymm4, ymm3
+    vpand ymm4, ymm4, ymm8
+    vpmulhuw ymm4, ymm4, ymm9
+    vpand ymm3, ymm3, ymm10
+    vpmullw ymm3, ymm3, ymm11
+    vpor ymm3, ymm3, ymm4
+    vmovdqa ymm4, ymm3
+    vpsubusb ymm4, ymm4, ymm12
+    vmovdqa ymm5, ymm13
+    vpcmpgtb ymm5, ymm5, ymm3
+    vpand ymm5, ymm5, ymm14
+    vpor ymm4, ymm4, ymm5
+    vmovdqa ymm5, ymm15
+    vpshufb ymm5, ymm5, ymm4
+    vpaddb ymm3, ymm3, ymm5
+    vmovdqu ymmword ptr [rdi + 32], ymm3
+    add rsi, 48
+    add rdi, 64
+    sub rdx, 48
+Lvb64url_encode_avx2_11:
+    cmp rdx, 52
+    jae Lvb64url_encode_avx2_10
+    vzeroupper
+    jmp Lvb64url_encode_avx2_55
+.p2align 4
+Lvb64url_encode_avx2_54:
+    movdqu xmm0, xmmword ptr [rsi + 0]
+    pshufb xmm0, xmm7
+    movdqa xmm1, xmm0
+    pand xmm1, xmm8
+    pmulhuw xmm1, xmm9
+    pand xmm0, xmm10
+    pmullw xmm0, xmm11
+    por xmm0, xmm1
+    movdqa xmm1, xmm0
+    psubusb xmm1, xmm12
+    movdqa xmm2, xmm13
+    pcmpgtb xmm2, xmm0
+    pand xmm2, xmm14
+    por xmm1, xmm2
+    movdqa xmm2, xmm15
+    pshufb xmm2, xmm1
+    paddb xmm0, xmm2
+    movdqu xmmword ptr [rdi + 0], xmm0
+    movdqu xmm3, xmmword ptr [rsi + 12]
+    pshufb xmm3, xmm7
+    movdqa xmm4, xmm3
+    pand xmm4, xmm8
+    pmulhuw xmm4, xmm9
+    pand xmm3, xmm10
+    pmullw xmm3, xmm11
+    por xmm3, xmm4
+    movdqa xmm4, xmm3
+    psubusb xmm4, xmm12
+    movdqa xmm5, xmm13
+    pcmpgtb xmm5, xmm3
+    pand xmm5, xmm14
+    por xmm4, xmm5
+    movdqa xmm5, xmm15
+    pshufb xmm5, xmm4
+    paddb xmm3, xmm5
+    movdqu xmmword ptr [rdi + 16], xmm3
+    add rsi, 24
+    add rdi, 32
+    sub rdx, 24
+Lvb64url_encode_avx2_55:
+    cmp rdx, 28
+    jae Lvb64url_encode_avx2_54
+    jmp Lvb64url_encode_avx2_96
+.p2align 4
+Lvb64url_encode_avx2_95:
+    movzx eax, byte ptr [rsi + 0]
+    shl rax, 16
+    movzx ecx, byte ptr [rsi + 1]
+    shl rcx, 8
+    or rax, rcx
+    movzx ecx, byte ptr [rsi + 2]
+    or rax, rcx
+    mov rcx, rax
+    shr rcx, 18
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 0], cl
+    mov rcx, rax
+    shr rcx, 12
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 1], cl
+    mov rcx, rax
+    shr rcx, 6
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 2], cl
+    mov rcx, rax
+    shr rcx, 0
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 3], cl
+    add rdi, 4
+    add rsi, 3
+    sub rdx, 3
+Lvb64url_encode_avx2_96:
+    cmp rdx, 3
+    jae Lvb64url_encode_avx2_95
+    cmp rdx, 1
+    jne Lvb64url_encode_avx2_215
+    movzx eax, byte ptr [rsi + 0]
+    shl rax, 16
+    mov rcx, rax
+    shr rcx, 18
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 0], cl
+    mov rcx, rax
+    shr rcx, 12
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 1], cl
+    add rdi, 2
+    jmp Lvb64url_encode_avx2_216
+Lvb64url_encode_avx2_215:
+    cmp rdx, 2
+    jne Lvb64url_encode_avx2_274
+    movzx eax, byte ptr [rsi + 0]
+    shl rax, 16
+    movzx ecx, byte ptr [rsi + 1]
+    shl rcx, 8
+    or rax, rcx
+    mov rcx, rax
+    shr rcx, 18
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 0], cl
+    mov rcx, rax
+    shr rcx, 12
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 1], cl
+    mov rcx, rax
+    shr rcx, 6
+    and rcx, 63
+    xor r11, r11
+    mov r10, 25
+    sub r10, rcx
+    sar r10, 63
+    and r10, 6
+    add r11, r10
+    mov r10, 51
+    sub r10, rcx
+    sar r10, 63
+    and r10, 75
+    sub r11, r10
+    mov r10, 61
+    sub r10, rcx
+    sar r10, 63
+    and r10, 13
+    sub r11, r10
+    mov r10, 62
+    sub r10, rcx
+    sar r10, 63
+    and r10, 49
+    add r11, r10
+    add rcx, r11
+    add rcx, 65
+    mov byte ptr [rdi + 2], cl
+    add rdi, 3
+    jmp Lvb64url_encode_avx2_275
+Lvb64url_encode_avx2_274:
+Lvb64url_encode_avx2_275:
+Lvb64url_encode_avx2_216:
+    mov rax, rdi
+    sub rax, r8
+    ret
+.p2align 4
+Lvb64url_encode_avx2_1:
+.byte 0x1, 0x0, 0x2, 0x1, 0x4, 0x3, 0x5, 0x4, 0x7, 0x6, 0x8, 0x7, 0xa, 0x9, 0xb, 0xa
+.p2align 4
+Lvb64url_encode_avx2_2:
+.byte 0x0, 0xfc, 0xc0, 0xf, 0x0, 0xfc, 0xc0, 0xf, 0x0, 0xfc, 0xc0, 0xf, 0x0, 0xfc, 0xc0, 0xf
+.p2align 4
+Lvb64url_encode_avx2_3:
+.byte 0x40, 0x0, 0x0, 0x4, 0x40, 0x0, 0x0, 0x4, 0x40, 0x0, 0x0, 0x4, 0x40, 0x0, 0x0, 0x4
+.p2align 4
+Lvb64url_encode_avx2_4:
+.byte 0xf0, 0x3, 0x3f, 0x0, 0xf0, 0x3, 0x3f, 0x0, 0xf0, 0x3, 0x3f, 0x0, 0xf0, 0x3, 0x3f, 0x0
+.p2align 4
+Lvb64url_encode_avx2_5:
+.byte 0x10, 0x0, 0x0, 0x1, 0x10, 0x0, 0x0, 0x1, 0x10, 0x0, 0x0, 0x1, 0x10, 0x0, 0x0, 0x1
+.p2align 4
+Lvb64url_encode_avx2_6:
+.byte 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33
+.p2align 4
+Lvb64url_encode_avx2_7:
+.byte 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a, 0x1a
+.p2align 4
+Lvb64url_encode_avx2_8:
+.byte 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd, 0xd
+.p2align 4
+Lvb64url_encode_avx2_9:
+.byte 0x47, 0xfc, 0xfc, 0xfc, 0xfc, 0xfc, 0xfc, 0xfc, 0xfc, 0xfc, 0xfc, 0xef, 0x20, 0x41, 0x0, 0x0
+
+.text
+.p2align 4
+.globl SYM(vb64url_decode_avx2)
+SYM(vb64url_decode_avx2):
+    mov r8, rdi
+    pxor xmm6, xmm6
+    xor r9, r9
+    vbroadcasti128 ymm7, xmmword ptr [rip + Lvb64url_decode_avx2_3]
+    vbroadcasti128 ymm8, xmmword ptr [rip + Lvb64url_decode_avx2_4]
+    vbroadcasti128 ymm9, xmmword ptr [rip + Lvb64url_decode_avx2_5]
+    vbroadcasti128 ymm10, xmmword ptr [rip + Lvb64url_decode_avx2_6]
+    vbroadcasti128 ymm11, xmmword ptr [rip + Lvb64url_decode_avx2_7]
+    vbroadcasti128 ymm12, xmmword ptr [rip + Lvb64url_decode_avx2_8]
+    vbroadcasti128 ymm13, xmmword ptr [rip + Lvb64url_decode_avx2_9]
+    vbroadcasti128 ymm14, xmmword ptr [rip + Lvb64url_decode_avx2_10]
+    vpxor ymm6, ymm6, ymm6
+    jmp Lvb64url_decode_avx2_13
+.p2align 4
+Lvb64url_decode_avx2_12:
+    vmovdqu xmm0, xmmword ptr [rsi + 0]
+    vinserti128 ymm0, ymm0, xmmword ptr [rsi + 16], 1
+    vmovdqa ymm1, ymm0
+    vpsrld ymm1, ymm1, 4
+    vpand ymm1, ymm1, ymm7
+    vmovdqa ymm2, ymm0
+    vpand ymm2, ymm2, ymm7
+    vmovdqa ymm3, ymm8
+    vpshufb ymm3, ymm3, ymm2
+    vmovdqa ymm4, ymm9
+    vpshufb ymm4, ymm4, ymm1
+    vpand ymm3, ymm3, ymm4
+    vpor ymm6, ymm6, ymm3
+    vmovdqa ymm4, ymm10
+    vpcmpgtb ymm4, ymm4, ymm0
+    vpaddb ymm4, ymm4, ymm1
+    vmovdqa ymm5, ymm11
+    vpshufb ymm5, ymm5, ymm4
+    vpaddb ymm0, ymm0, ymm5
+    vpmaddubsw ymm0, ymm0, ymm12
+    vpmaddwd ymm0, ymm0, ymm13
+    vpshufb ymm0, ymm0, ymm14
+    vextracti128 xmm1, ymm0, 1
+    vmovq qword ptr [rdi + 0], xmm0
+    vpextrd dword ptr [rdi + 8], xmm0, 2
+    vmovq qword ptr [rdi + 12], xmm1
+    vpextrd dword ptr [rdi + 20], xmm1, 2
+    add rsi, 32
+    add rdi, 24
+    sub rdx, 32
+Lvb64url_decode_avx2_13:
+    cmp rdx, 32
+    jae Lvb64url_decode_avx2_12
+    vextracti128 xmm5, ymm6, 1
+    vzeroupper
+    por xmm6, xmm5
+    jmp Lvb64url_decode_avx2_48
+.p2align 4
+Lvb64url_decode_avx2_47:
+    movdqu xmm0, xmmword ptr [rsi + 0]
+    movdqa xmm1, xmm0
+    psrld xmm1, 4
+    pand xmm1, xmm7
+    movdqa xmm2, xmm0
+    pand xmm2, xmm7
+    movdqa xmm3, xmm8
+    pshufb xmm3, xmm2
+    movdqa xmm4, xmm9
+    pshufb xmm4, xmm1
+    pand xmm3, xmm4
+    por xmm6, xmm3
+    movdqa xmm4, xmm10
+    pcmpgtb xmm4, xmm0
+    paddb xmm4, xmm1
+    movdqa xmm5, xmm11
+    pshufb xmm5, xmm4
+    paddb xmm0, xmm5
+    pmaddubsw xmm0, xmm12
+    pmaddwd xmm0, xmm13
+    pshufb xmm0, xmm14
+    movq qword ptr [rdi + 0], xmm0
+    psrldq xmm0, 8
+    movd dword ptr [rdi + 8], xmm0
+    add rsi, 16
+    add rdi, 12
+    sub rdx, 16
+Lvb64url_decode_avx2_48:
+    cmp rdx, 16
+    jae Lvb64url_decode_avx2_47
+    jmp Lvb64url_decode_avx2_77
+.p2align 4
+Lvb64url_decode_avx2_76:
+    xor rax, rax
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 0]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 1]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 2]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 3]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    mov r10, rax
+    shr r10, 16
+    mov byte ptr [rdi + 0], r10b
+    mov r10, rax
+    shr r10, 8
+    mov byte ptr [rdi + 1], r10b
+    mov byte ptr [rdi + 2], al
+    shr rax, 24
+    movq xmm5, rax
+    por xmm6, xmm5
+    add rsi, 4
+    add rdi, 3
+    sub rdx, 4
+Lvb64url_decode_avx2_77:
+    cmp rdx, 4
+    jae Lvb64url_decode_avx2_76
+    cmp rdx, 3
+    jne Lvb64url_decode_avx2_368
+    xor rax, rax
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 0]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 1]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 2]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    mov r10, rax
+    and r10, 3
+    movq xmm5, r10
+    por xmm6, xmm5
+    mov r10, rax
+    shr r10, 10
+    mov byte ptr [rdi + 0], r10b
+    mov r10, rax
+    shr r10, 2
+    mov byte ptr [rdi + 1], r10b
+    shr rax, 24
+    movq xmm5, rax
+    por xmm6, xmm5
+    add rdi, 2
+    jmp Lvb64url_decode_avx2_369
+Lvb64url_decode_avx2_368:
+    cmp rdx, 2
+    jne Lvb64url_decode_avx2_592
+    xor rax, rax
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 0]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    shl rax, 6
+    movzx ecx, byte ptr [rsi + 1]
+    mov r10, rcx
+    sub r10, 65
+    mov r11, 90
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 0
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 97
+    mov r11, 122
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 26
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 48
+    mov r11, 57
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 52
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 45
+    mov r11, 45
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 62
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    mov r10, rcx
+    sub r10, 95
+    mov r11, 95
+    sub r11, rcx
+    or r11, r10
+    sar r11, 63
+    not r11
+    add r10, 63
+    and r10, r11
+    or rax, r10
+    shr r11, 63
+    shl r11, 40
+    or rax, r11
+    movabs r10, 1099511627776
+    xor rax, r10
+    mov r10, rax
+    and r10, 15
+    movq xmm5, r10
+    por xmm6, xmm5
+    mov r10, rax
+    shr r10, 4
+    mov byte ptr [rdi + 0], r10b
+    shr rax, 24
+    movq xmm5, rax
+    por xmm6, xmm5
+    add rdi, 1
+    jmp Lvb64url_decode_avx2_593
+Lvb64url_decode_avx2_592:
+    cmp rdx, 1
+    jne Lvb64url_decode_avx2_744
+    mov rax, 1
+    movq xmm5, rax
+    por xmm6, xmm5
+    jmp Lvb64url_decode_avx2_745
+Lvb64url_decode_avx2_744:
+Lvb64url_decode_avx2_745:
+Lvb64url_decode_avx2_593:
+Lvb64url_decode_avx2_369:
+    pxor xmm5, xmm5
+    pcmpeqb xmm5, xmm6
+    pmovmskb eax, xmm5
+    mov rcx, 65535
+    xor rax, rcx
+    mov rcx, 0
+    sub rcx, rax
+    or rcx, rax
+    sar rcx, 63
+    mov rax, rdi
+    sub rax, r8
+    sub rax, r9
+    or rax, rcx
+    ret
+.p2align 4
+Lvb64url_decode_avx2_3:
+.byte 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf
+.p2align 4
+Lvb64url_decode_avx2_4:
+.byte 0x15, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x13, 0x3b, 0x3b, 0x3a, 0x3b, 0x33
+.p2align 4
+Lvb64url_decode_avx2_5:
+.byte 0x10, 0x10, 0x1, 0x2, 0x4, 0x8, 0x4, 0x20, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10
+.p2align 4
+Lvb64url_decode_avx2_6:
+.byte 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f
+.p2align 4
+Lvb64url_decode_avx2_7:
+.byte 0x0, 0x11, 0x4, 0xbf, 0xbf, 0xe0, 0xb9, 0xb9, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0
+.p2align 4
+Lvb64url_decode_avx2_8:
+.byte 0x40, 0x1, 0x40, 0x1, 0x40, 0x1, 0x40, 0x1, 0x40, 0x1, 0x40, 0x1, 0x40, 0x1, 0x40, 0x1
+.p2align 4
+Lvb64url_decode_avx2_9:
+.byte 0x0, 0x10, 0x1, 0x0, 0x0, 0x10, 0x1, 0x0, 0x0, 0x10, 0x1, 0x0, 0x0, 0x10, 0x1, 0x0
+.p2align 4
+Lvb64url_decode_avx2_10:
+.byte 0x2, 0x1, 0x0, 0x6, 0x5, 0x4, 0xa, 0x9, 0x8, 0xe, 0xd, 0xc, 0x80, 0x80, 0x80, 0x80
+
 #if defined(__linux__) && defined(__ELF__)
 .section .note.GNU-stack,"",%progbits
 #endif

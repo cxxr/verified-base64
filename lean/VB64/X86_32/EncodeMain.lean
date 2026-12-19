@@ -11,7 +11,7 @@ set_option linter.unusedSimpArgs false
 namespace VB64.X86_32
 open Instr
 
-def encLen (n : Nat) : Nat := (n + 2) / 3 * 4
+variable [A : Alphabet]
 
 /-! ## The SSSE3 block -/
 
@@ -76,10 +76,10 @@ theorem sse_step (s : State) (hR : EncRegs s) (hS : EncStack s) :
 
 /-- Obligations on the state after the prologue: buffers do not wrap and the
     output does not overlap the input. -/
-structure EncPre (s : State) : Prop where
+structure EncPre (pad : Bool) (s : State) : Prop where
   src : (s.r esi).toNat + (s.r ebp).toNat < 2 ^ 32
-  dst : (s.r edi).toNat + encLen (s.r ebp).toNat < 2 ^ 32
-  disj : (s.r edi).toNat + encLen (s.r ebp).toNat ≤ (s.r esi).toNat ∨
+  dst : (s.r edi).toNat + encCap pad (s.r ebp).toNat < 2 ^ 32
+  disj : (s.r edi).toNat + encCap pad (s.r ebp).toNat ≤ (s.r esi).toNat ∨
          (s.r esi).toNat + (s.r ebp).toNat ≤ (s.r edi).toNat
 
 abbrev einp (s₀ : State) : List Byte := s₀.mem.read (s₀.r esi) (s₀.r ebp).toNat
@@ -97,17 +97,17 @@ theorem enc_len_take {s₀ s : State} {j : Nat} (hI : EncInv s₀ j s) :
     (VB64.encode ((einp s₀).take j)).length = j / 3 * 4 := by
   rw [encode_length]; simp; have := hI.mod3; have := hI.le; omega
 
-theorem enc_read {s₀ s : State} {j c : Nat} (hp : EncPre s₀) (hI : EncInv s₀ j s)
+theorem enc_read {pad : Bool} {s₀ s : State} {j c : Nat} (hp : EncPre pad s₀) (hI : EncInv s₀ j s)
     (hc : j + c ≤ (s₀.r ebp).toNat) :
     s.mem.read (s.r esi) c = ((einp s₀).drop j).take c := by
   have hlen := enc_len_take hI
   rw [hI.mem, hI.si, Mem.read_write_disjoint, Mem.read_sub _ _ _ _ _ hc]
   · rw [toNat_add_of_lt (by have := hp.src; omega)]; have := hp.src; omega
-  · have := hp.dst; unfold encLen at this; rw [hlen]; omega
+  · have := hp.dst; have := encCap_ge pad (s₀.r ebp).toNat; rw [hlen]; omega
   · rw [toNat_add_of_lt (by have := hp.src; omega), hlen]
-    have := hp.disj; unfold encLen at this; omega
+    have := hp.disj; have := encCap_ge pad (s₀.r ebp).toNat; omega
 
-theorem enc_advance {s₀ s s' : State} {j c : Nat} (hp : EncPre s₀) (hI : EncInv s₀ j s)
+theorem enc_advance {pad : Bool} {s₀ s s' : State} {j c : Nat} (hp : EncPre pad s₀) (hI : EncInv s₀ j s)
     (hc3 : c % 3 = 0) (hc : j + c ≤ (s₀.r ebp).toNat) (hS : EncStep c s s') :
     EncInv s₀ (j + c) s' := by
   have hn := (s₀.r ebp).isLt
@@ -121,30 +121,32 @@ theorem enc_advance {s₀ s s' : State} {j c : Nat} (hp : EncPre s₀) (hI : Enc
     conv => lhs; rw [hI.mem]
     rw [← hlen, Mem.write_append, ← encode_append _ _ (by simp; have := hI.mod3; have := hI.le; omega),
       ← List.take_add]
-    have := hp.dst; unfold encLen at this; rw [encode_length, encode_length]; simp
-    omega
+    have := hp.dst; have := encCap_ge pad (s₀.r ebp).toNat; rw [encode_length, encode_length]; simp
+    have := hI.mod3; have := hI.le; omega
 
 /-- What the main part leaves behind. -/
-def EncDone (s₀ s : State) : Prop :=
-  s.mem = s₀.mem.write (s₀.r edi) (VB64.encode (einp s₀)) ∧
-  s.r edi = s₀.r edi + BitVec.ofNat 32 (encLen (s₀.r ebp).toNat) ∧ s.r esp = s₀.r esp
+def EncDone (pad : Bool) (s₀ s : State) : Prop :=
+  s.mem = s₀.mem.write (s₀.r edi) (enc pad (einp s₀)) ∧
+  s.r edi = s₀.r edi + BitVec.ofNat 32 (encCap pad (s₀.r ebp).toNat) ∧ s.r esp = s₀.r esp
 
-theorem enc_tail {s₀ s s' : State} {j r : Nat} (hp : EncPre s₀) (hI : EncInv s₀ j s)
-    (hr : j + r = (s₀.r ebp).toNat) (hS : TailStep r s s') : EncDone s₀ s' := by
+theorem enc_tail {pad : Bool} {s₀ s s' : State} {j r : Nat} (hp : EncPre pad s₀) (hI : EncInv s₀ j s)
+    (hr : j + r = (s₀.r ebp).toNat) (hS : TailStep pad r s s') : EncDone pad s₀ s' := by
   have hlen := enc_len_take hI
+  have hcap := encCap_add pad j r hI.mod3
+  rw [hr] at hcap
   refine ⟨?_, ?_, ?_⟩
   · rw [hS.mem, enc_read hp hI (by omega), hI.di]
     conv => lhs; rw [hI.mem]
-    rw [← hlen, Mem.write_append, ← encode_append _ _ (by simp; have := hI.mod3; have := hI.le; omega),
+    rw [← hlen, Mem.write_append, ← enc_append _ _ _ (by simp; have := hI.mod3; have := hI.le; omega),
       ← List.take_add, show j + r = (s₀.r ebp).toNat from hr, List.take_of_length_le (by simp)]
-    · have := hp.dst; unfold encLen at this; have := hI.mod3; have := hI.le
-      rw [encode_length, encode_length]; simp; omega
-  · rw [hS.edi, hI.di, BitVec.add_assoc, ofNat_add_ofNat]; congr 2; unfold encLen
-    have := hI.mod3; omega
+    · have := hp.dst
+      rw [hlen, enc_length]; simp only [List.length_take, List.length_drop, Mem.read_length]
+      rw [show min r ((s₀.r ebp).toNat - j) = r by omega]; omega
+  · rw [hS.edi, hI.di, BitVec.add_assoc, ofNat_add_ofNat, hcap]
   · rw [hS.sp, hI.sp]
 
-theorem enc_scalar_part (s₀ : State) (hp : EncPre s₀) (s : State) (hI : ∃ j, EncInv s₀ j s) :
-    isa.Terminates encScalarPart s (EncDone s₀) := by
+theorem enc_scalar_part (pad : Bool) (s₀ : State) (hp : EncPre pad s₀) (s : State) (hI : ∃ j, EncInv s₀ j s) :
+    isa.Terminates (encScalarPart pad) s (EncDone pad s₀) := by
   have hn := (s₀.r ebp).isLt
   obtain ⟨j, hI⟩ := hI
   apply Isa.seq_rule (fun s => ∃ j, EncInv s₀ j s ∧ (s₀.r ebp).toNat - j < 3)
@@ -165,22 +167,24 @@ theorem enc_scalar_part (s₀ : State) (hp : EncPre s₀) (s : State) (hI : ∃ 
     apply Isa.ite_rule
     · intro ht
       rw [test_eqi (by omega) (by omega) hI.bp] at ht; simp at ht
-      exact Isa.block_rule (enc_tail hp hI (by omega) (tail1_step s))
+      exact Isa.block_rule (enc_tail hp hI (by omega) (tail_step pad 1 (by simp) s))
     · intro hf
       rw [test_eqi (by omega) (by omega) hI.bp] at hf; simp at hf
       apply Isa.ite_rule
       · intro ht
         rw [test_eqi (by omega) (by omega) hI.bp] at ht; simp at ht
-        exact Isa.block_rule (enc_tail hp hI (by omega) (tail2_step s))
+        exact Isa.block_rule (enc_tail hp hI (by omega) (tail_step pad 2 (by simp) s))
       · intro hf2
         rw [test_eqi (by omega) (by omega) hI.bp] at hf2; simp at hf2
         apply Isa.block_rule
         have hj : j = (s₀.r ebp).toNat := by omega
         refine ⟨?_, ?_, hI.sp⟩
         · show s.mem = _
-          rw [hI.mem, hj, List.take_of_length_le (by simp)]
+          rw [hI.mem, hj, List.take_of_length_le (by simp), enc_full _ _ (by simp; have := hI.mod3; omega)]
         · show s.r edi = _
-          rw [hI.di, hj]; unfold encLen; have := hI.mod3; congr 2; omega
+          have := encCap_add pad j 0 hI.mod3
+          rw [Nat.add_zero, show encCap pad 0 = 0 by cases pad <;> rfl, Nat.add_zero] at this
+          rw [hI.di, ← hj, this]
 
 theorem enc_init (s₀ : State) : EncInv s₀ 0 s₀ :=
   ⟨rfl, by omega, by simp, by simp, by simp, rfl, by simp [Mem.write_nil, VB64.encode]⟩
@@ -189,13 +193,13 @@ theorem enc_init_of {s₀ s : State} (hr : s.r = s₀.r) (hm : s.mem = s₀.mem)
   ⟨rfl, by omega, by simp [hr], by simp [hr], by simp [hr], by rw [hr], by simp [hm, Mem.write_nil, VB64.encode]⟩
 
 /-- The stack tables stay readable: the output never reaches the frame. -/
-theorem enc_stack {s₀ s : State} {j : Nat} (hp : EncPre s₀) (hI : EncInv s₀ j s)
+theorem enc_stack {pad : Bool} {s₀ s : State} {j : Nat} (hp : EncPre pad s₀) (hI : EncInv s₀ j s)
     (hT : EncStack s₀)
-    (hfr : (s₀.r edi).toNat + encLen (s₀.r ebp).toNat ≤ (s₀.r esp).toNat ∨
+    (hfr : (s₀.r edi).toNat + encCap pad (s₀.r ebp).toNat ≤ (s₀.r esp).toNat ∨
       (s₀.r esp).toNat + 144 ≤ (s₀.r edi).toNat)
     (hsp : (s₀.r esp).toNat + 144 < 2 ^ 32) : EncStack s := by
   have hlen := enc_len_take hI
-  have hd := hp.dst; unfold encLen at hd hfr
+  have hd := hp.dst; have hge := encCap_ge pad (s₀.r ebp).toNat
   have key : ∀ off, off + 16 ≤ 144 → loadV s esp off = loadV s₀ esp off := by
     intro off ho
     funext i
@@ -214,13 +218,13 @@ theorem encRegs_of {s s' : State} (h : ∀ k : X, 4 ≤ k.val → s'.x k = s.x k
   ⟨by rw [h 4 (by decide), hR.c4], by rw [h 5 (by decide), hR.c5], by rw [h 6 (by decide), hR.c6],
     by rw [h 7 (by decide), hR.c7]⟩
 
-theorem enc_sse_part (s₀ : State) (hp : EncPre s₀) (hT : EncStack s₀)
-    (hfr : (s₀.r edi).toNat + encLen (s₀.r ebp).toNat ≤ (s₀.r esp).toNat ∨
+theorem enc_sse_part (pad : Bool) (s₀ : State) (hp : EncPre pad s₀) (hT : EncStack s₀)
+    (hfr : (s₀.r edi).toNat + encCap pad (s₀.r ebp).toNat ≤ (s₀.r esp).toNat ∨
       (s₀.r esp).toNat + 144 ≤ (s₀.r edi).toNat)
     (hsp : (s₀.r esp).toNat + 144 < 2 ^ 32) (s₁ : State) (h₁ : EncInv s₀ 0 s₁) (hR₁ : EncRegs s₁) :
-    isa.Terminates (.seq (.while (.geu ebp 16) (.block encSseBody)) encScalarPart) s₁ (EncDone s₀) := by
+    isa.Terminates (.seq (.while (.geu ebp 16) (.block encSseBody)) (encScalarPart pad)) s₁ (EncDone pad s₀) := by
   have hn := (s₀.r ebp).isLt
-  apply Isa.seq_rule (fun s => ∃ j, EncInv s₀ j s) _ (fun s h => enc_scalar_part s₀ hp s h)
+  apply Isa.seq_rule (fun s => ∃ j, EncInv s₀ j s) _ (fun s h => enc_scalar_part pad s₀ hp s h)
   refine (Isa.while_rule (M := isa) (fun k t => EncInv s₀ (12 * k) t ∧ EncRegs t) ((s₀.r ebp).toNat + 1) ?_ ?_ 0 s₁
     (by simpa using And.intro h₁ hR₁)).mono ?_
   · rintro k s ⟨hI, -⟩ ht
@@ -239,34 +243,36 @@ theorem enc_sse_part (s₀ : State) (hp : EncPre s₀) (hT : EncStack s₀)
     stack: buffers do not wrap, the output does not overlap the input, and
     neither buffer overlaps the stack frame `[esp - F, esp + 16)` the
     function uses. -/
-structure EncPre32 (tbls : List (List Byte)) (s : State) : Prop where
+structure EncPre32 (pad : Bool) (tbls : List (List Byte)) (s : State) : Prop where
   stack : StackOk tbls s
   src : (arg s 1).toNat + (arg s 2).toNat < 2 ^ 32
-  dst : (arg s 0).toNat + encLen (arg s 2).toNat < 2 ^ 32
-  disj : Disj (arg s 0) (encLen (arg s 2).toNat) (arg s 1) (arg s 2).toNat
+  dst : (arg s 0).toNat + encCap pad (arg s 2).toNat < 2 ^ 32
+  disj : Disj (arg s 0) (encCap pad (arg s 2).toNat) (arg s 1) (arg s 2).toNat
   fsrc : Disj (arg s 1) (arg s 2).toNat (s.r esp - BitVec.ofNat 32 (frameSize tbls)) (frameSize tbls + 16)
-  fdst : Disj (arg s 0) (encLen (arg s 2).toNat) (s.r esp - BitVec.ofNat 32 (frameSize tbls))
+  fdst : Disj (arg s 0) (encCap pad (arg s 2).toNat) (s.r esp - BitVec.ofNat 32 (frameSize tbls))
     (frameSize tbls + 16)
 
-/-- The postcondition of both encoders. -/
-def EncPost (tbls : List (List Byte)) (s s' : State) : Prop :=
-  s'.r eax = BitVec.ofNat 32 (encLen (arg s 2).toNat) ∧
+/-- The postcondition of the encoders. `enc true` is `VB64.encode` and
+    `enc false` is `VB64.encodeRaw`. -/
+def EncPost (pad : Bool) (tbls : List (List Byte)) (s s' : State) : Prop :=
+  s'.r eax = BitVec.ofNat 32 (encCap pad (arg s 2).toNat) ∧
   (∃ junk : List Byte, junk.length = frameSize tbls ∧
     s'.mem = (s.mem.write (s.r esp - BitVec.ofNat 32 (frameSize tbls)) junk).write (arg s 0)
-      (VB64.encode (s.mem.read (arg s 1) (arg s 2).toNat))) ∧
+      (enc pad (s.mem.read (arg s 1) (arg s 2).toNat))) ∧
   preserved s' = preserved s
 
+omit A in
 theorem sp_lo_toNat (tbls : List (List Byte)) (s : State) (hk : StackOk tbls s) :
     (s.r esp - BitVec.ofNat 32 (frameSize tbls)).toNat = (s.r esp).toNat - frameSize tbls := by
   have := hk.lo; rw [BitVec.toNat_sub]; simp; unfold frameSize at this ⊢; omega
 
 /-- From a main part that ends in `EncDone`, the whole function. -/
-theorem enc_framed (tbls : List (List Byte)) (main : P)
+theorem enc_framed (pad : Bool) (tbls : List (List Byte)) (main : P)
     (hl : ∀ l ∈ tbls, l.length = 16) (hn : tbls.length < 2 ^ 20)
     (hpush : (tbls.reverse.flatMap pushTbl).all (rIn [esp]) = true)
-    (s : State) (hp : EncPre32 tbls s)
-    (hmain : ∀ t, EncPre t → t = isa.runBlock (prologue tbls ++ []) s → isa.Terminates main t (EncDone t)) :
-    isa.Terminates (framed tbls [] [] main) s (EncPost tbls s) := by
+    (s : State) (hp : EncPre32 pad tbls s)
+    (hmain : ∀ t, EncPre pad t → t = isa.runBlock (prologue tbls ++ []) s → isa.Terminates main t (EncDone pad t)) :
+    isa.Terminates (framed tbls [] [] main) s (EncPost pad tbls s) := by
   have hk := hp.stack
   obtain ⟨p0, p1, p7, p6, p5⟩ := prologue_facts tbls [] hl hn (by decide) (by decide) hpush s
   generalize ht : isa.runBlock (prologue tbls ++ []) s = t at p0 p1 p7 p6 p5
@@ -276,7 +282,7 @@ theorem enc_framed (tbls : List (List Byte)) (main : P)
     simp [saveBytes, hlen, frameSize]; omega
   have hF := hk.lo; have hH := hk.hi
   have hF16 : 16 ≤ frameSize tbls := by unfold frameSize; omega
-  have hpt : EncPre t := by
+  have hpt : EncPre pad t := by
     have := hp.src; have := hp.dst; have := hp.disj; unfold Disj at *
     exact ⟨by rw [p6, p5]; omega, by rw [p7, p5]; omega, by rw [p7, p6, p5]; omega⟩
   have hin : einp t = s.mem.read (arg s 1) (arg s 2).toNat := by
@@ -287,18 +293,18 @@ theorem enc_framed (tbls : List (List Byte)) (main : P)
     · rw [hfl, hlo]; omega
     · rw [hfl, hlo]; omega
   have := framed_correct tbls [] [] main hl hn (by decide) (by decide) hpush (by decide) (by decide) s hk
-    (EncDone t) (ht ▸ hmain t hpt ht.symm) (by
+    (EncDone pad t) (ht ▸ hmain t hpt ht.symm) (by
       intro u ⟨um, _, usp⟩
       refine ⟨by rw [usp, p0], ?_⟩
       rw [ht, um, Mem.read_write_disjoint]
       · have : (s.r esp - 16).toNat = (s.r esp).toNat - 16 := by
           rw [BitVec.toNat_sub]; simp; unfold frameSize at hF; omega
         rw [this]; omega
-      · rw [encode_length]; simp; have := hp.dst; unfold encLen at this; rw [p7, p5]; omega
+      · rw [enc_length]; simp; have := hp.dst; rw [p7, p5]; omega
       · have := hp.fdst; unfold Disj at this
         have : (s.r esp - 16).toNat = (s.r esp).toNat - 16 := by
           rw [BitVec.toNat_sub]; simp; unfold frameSize at hF; omega
-        rw [this, encode_length]; simp; unfold encLen at *; rw [p7, p5]; rw [hlo] at *; omega)
+        rw [this, enc_length]; simp; rw [p7, p5]; rw [hlo] at *; omega)
   refine this.mono ?_
   rintro v ⟨hpres, u, ⟨um, udi, usp⟩, vm, veax⟩
   refine ⟨?_, ⟨_, hfl, ?_⟩, hpres⟩
@@ -309,13 +315,14 @@ theorem enc_framed (tbls : List (List Byte)) (main : P)
     apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_sub, BitVec.toNat_add]; omega
   · rw [vm, um, p1, hin, p7]
 
-theorem encodeSsse3_eq : encodeSsse3 = framed encTbls [] []
-    (.seq (.block encResident) (.seq (.while (.geu ebp 16) (.block encSseBody)) encScalarPart)) := by
-  simp [encodeSsse3, encodeWith, framed]
+theorem encodeSsse3With_eq (pad : Bool) : encodeSsse3With pad = framed encTbls [] []
+    (.seq (.block encResident) (.seq (.while (.geu ebp 16) (.block encSseBody)) (encScalarPart pad))) := by
+  simp [encodeSsse3With, encodeWith, framed]
 
-theorem encodeScalar_eq : encodeScalar = framed [] [] [] encScalarPart := by
-  simp [encodeScalar, encodeWith, framed]
+theorem encodeScalarWith_eq (pad : Bool) : encodeScalarWith pad = framed [] [] [] (encScalarPart pad) := by
+  simp [encodeScalarWith, encodeWith, framed]
 
+omit A in
 theorem flatten_read (tbls : List (List Byte)) (hl : ∀ l ∈ tbls, l.length = 16) (rest : List Byte)
     (i : Nat) (hi : i < tbls.length) : ((tbls.flatten ++ rest).drop (16 * i)).take 16 = tbls[i] := by
   induction tbls generalizing i with
@@ -329,24 +336,33 @@ theorem flatten_read (tbls : List (List Byte)) (hl : ∀ l ∈ tbls, l.length = 
       rw [show 16 * (i + 1) = l.length + 16 * i by omega, ← List.drop_drop, List.drop_left]
       exact ih (fun l h => hl l (by simp [h])) i (by simpa using hi)
 
-/-- Functional correctness of `vb64_encode_i686`: it terminates, returns the
-    encoded length in eax, writes exactly the spec's encoding at dst, changes
-    nothing else but its own stack frame, and restores the callee-saved
+/-- Functional correctness of the integer-only encoders: they terminate, return
+    the encoded length in eax, write exactly the spec's encoding at dst, change
+    nothing else but their own stack frame, and restore the callee-saved
     registers. -/
-theorem encodeScalar_correct (s : State) (hp : EncPre32 [] s) :
-    isa.Terminates encodeScalar s (EncPost [] s) := by
-  rw [encodeScalar_eq]
-  exact enc_framed [] _ (by simp) (by decide) (by decide) s hp (fun t hpt _ =>
-    enc_scalar_part t hpt t ⟨0, enc_init t⟩)
+theorem encodeScalarWith_correct (pad : Bool) (s : State) (hp : EncPre32 pad [] s) :
+    isa.Terminates (encodeScalarWith pad) s (EncPost pad [] s) := by
+  rw [encodeScalarWith_eq]
+  exact enc_framed pad [] _ (by simp) (by decide) (by decide) s hp (fun t hpt _ =>
+    enc_scalar_part pad t hpt t ⟨0, enc_init t⟩)
 
-/-- Functional correctness of `vb64_encode_i686_ssse3`. -/
-theorem encodeSsse3_correct (s : State) (hp : EncPre32 encTbls s) :
-    isa.Terminates encodeSsse3 s (EncPost encTbls s) := by
-  rw [encodeSsse3_eq]
-  have hl : ∀ l ∈ encTbls, l.length = 16 := by decide
+/-- `vb64_encode_i686`, with the standard alphabet. -/
+theorem encodeScalar_correct (s : State) (hp : EncPre32 true [] s) :
+    isa.Terminates encodeScalar s (EncPost true [] s) := encodeScalarWith_correct true s hp
+
+/-- `vb64url_encode_i686`, with the URL-safe alphabet. -/
+theorem encodeRawScalar_correct (s : State) (hp : EncPre32 false [] s) :
+    isa.Terminates encodeRawScalar s (EncPost false [] s) := encodeScalarWith_correct false s hp
+
+/-- Functional correctness of the SSSE3 encoders, with the same guarantees. -/
+theorem encodeSsse3With_correct (pad : Bool) (s : State) (hp : EncPre32 pad encTbls s) :
+    isa.Terminates (encodeSsse3With pad) s (EncPost pad encTbls s) := by
+  rw [encodeSsse3With_eq]
+  have hl : ∀ l ∈ encTbls, l.length = 16 := by decide_alphabet
   have hk := hp.stack
-  obtain ⟨p0, p1, p7, p6, p5⟩ := prologue_facts encTbls [] hl (by decide) (by decide) (by decide) (by decide) s
-  apply enc_framed encTbls _ hl (by decide) (by decide) s hp
+  obtain ⟨p0, p1, p7, p6, p5⟩ := prologue_facts encTbls [] hl (by decide_alphabet) (by decide) (by decide)
+    (by decide_alphabet) s
+  apply enc_framed pad encTbls _ hl (by decide_alphabet) (by decide_alphabet) s hp
   intro t hpt ht
   rw [← ht] at p0 p1 p7 p6 p5
   have hlo := sp_lo_toNat encTbls s hk
@@ -366,7 +382,7 @@ theorem encodeSsse3_correct (s : State) (hp : EncPre32 encTbls s) :
     · have := flatten_len encTbls hl; simp [saveBytes, this, hl9]
   have hT : EncStack t :=
     ⟨tbl 2 (by decide), tbl 5 (by decide), tbl 6 (by decide), tbl 7 (by decide), tbl 8 (by decide)⟩
-  have hfr : (t.r edi).toNat + encLen (t.r ebp).toNat ≤ (t.r esp).toNat ∨
+  have hfr : (t.r edi).toNat + encCap pad (t.r ebp).toNat ≤ (t.r esp).toNat ∨
       (t.r esp).toNat + 144 ≤ (t.r edi).toNat := by
     have := hp.fdst; unfold Disj at this; rw [hfs, hlo] at this; rw [tsp, p7, p5]; omega
   apply Isa.seq_rule (fun s₁ => EncInv t 0 s₁ ∧ EncRegs s₁)
@@ -383,6 +399,14 @@ theorem encodeSsse3_correct (s : State) (hp : EncPre32 encTbls s) :
     · exact l3
     · exact l4
   · rintro s₁ ⟨h₁, hR₁⟩
-    exact enc_sse_part t hpt hT hfr (by rw [tsp]; omega) s₁ h₁ hR₁
+    exact enc_sse_part pad t hpt hT hfr (by rw [tsp]; omega) s₁ h₁ hR₁
+
+/-- `vb64_encode_i686_ssse3`, with the standard alphabet. -/
+theorem encodeSsse3_correct (s : State) (hp : EncPre32 true encTbls s) :
+    isa.Terminates encodeSsse3 s (EncPost true encTbls s) := encodeSsse3With_correct true s hp
+
+/-- `vb64url_encode_i686_ssse3`, with the URL-safe alphabet. -/
+theorem encodeRawSsse3_correct (s : State) (hp : EncPre32 false encTbls s) :
+    isa.Terminates encodeRawSsse3 s (EncPost false encTbls s) := encodeSsse3With_correct false s hp
 
 end VB64.X86_32

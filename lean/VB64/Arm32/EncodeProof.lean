@@ -5,7 +5,11 @@ import VB64.Arm32.Lemmas
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 
+set_option linter.unusedSectionVars false
+
 namespace VB64.Arm32
+
+variable [A : Alphabet]
 open Instr
 
 /-! ## Lane lemmas -/
@@ -16,7 +20,8 @@ def aT (j : Nat) : D := tableReg alphabet j
 def encLookV (b : Byte) : Byte :=
   tbl32 (aT 4) (aT 5) (aT 6) (aT 7) (b - 32) (tbl32 (aT 0) (aT 1) (aT 2) (aT 3) b 0)
 
-theorem encLookV_ok : ∀ b : Byte, b.toNat < 64 → encLookV b = enc6 (b.setWidth 6) := by decide
+theorem encLookV_ok : ∀ b : Byte, b.toNat < 64 → encLookV b = enc6 (b.setWidth 6) := by
+  decide_alphabet
 
 theorem enc_lane0 (x y z : Byte) : encLookV (x >>> 2) = (encodeGroup x y z).getD 0 0 := by
   rw [encLookV_ok _ (by have : x >>> 2 < 64 := by bv_decide
@@ -264,10 +269,10 @@ theorem lane_step (s : State) (hR : EncRegs s) : EncStep 3 s (isa.runBlock encLa
   · simp [Isa.runBlock, isa, step, stL, State.setR, rr2, r2]
   · rw [frame_block (is := [vstl 4 24 0, subi 2 2 3]) (by decide) s2, f2, f1]
 
-/-- The tails write one final quad and leave r2 alone. -/
-structure TailStep (c : Nat) (s s' : State) : Prop where
-  mem : s'.mem = s.mem.write (s.r 0) (VB64.encode (s.mem.read (s.r 1) c))
-  r0 : s'.r 0 = s.r 0 + BitVec.ofNat 32 ((c + 2) / 3 * 4)
+/-- The tails write one final group and leave r2 alone. -/
+structure TailStep (pad : Bool) (c : Nat) (s s' : State) : Prop where
+  mem : s'.mem = s.mem.write (s.r 0) (enc pad (s.mem.read (s.r 1) c))
+  r0 : s'.r 0 = s.r 0 + BitVec.ofNat 32 (encCap pad c)
   frame : encFrame s' = encFrame s
 
 theorem encTail1_split : encTail1 = [vmovi 1 0, vmovi 2 0, vldl 1 0 1] ++ encCompute ++
@@ -288,7 +293,7 @@ theorem stL4_mem (t : State) : (isa.runBlock [vstl 4 24 0] t).mem =
 theorem stL4_r0 (t : State) : (isa.runBlock [vstl 4 24 0] t).r 0 = t.r 0 + 4 := by
   simp [Isa.runBlock, isa, step, stL, State.setR, at32]
 
-theorem tail1_step (s : State) (hR : EncRegs s) : TailStep 1 s (isa.runBlock encTail1 s) := by
+theorem tail1_step (s : State) (hR : EncRegs s) : TailStep true 1 s (isa.runBlock encTail1 s) := by
   rw [encTail1_split, Isa.runBlock_append, Isa.runBlock_append]
   generalize hs1 : isa.runBlock [vmovi 1 0, vmovi 2 0, vldl 1 0 1] s = s1
   have f1 : encFrame s1 = encFrame s := by rw [← hs1]; exact frame_block (by decide) s
@@ -316,12 +321,12 @@ theorem tail1_step (s : State) (hR : EncRegs s) : TailStep 1 s (isa.runBlock enc
   have f3 : encFrame s3 = encFrame s2 := by rw [← hs3]; exact frame_block (by decide) s2
   refine ⟨?_, ?_, ?_⟩
   · rw [stL4_mem, e24, e25, e26, e27, m3, m2, m1, r3, rr2, r0, o0, o1, Mem32.read1]
-    simp only [VB64.encode, padChar_eq]
+    simp only [enc, ite_true, VB64.encode, padChar_eq]
     rw [encodeGroup_eq (s.mem (s.r 1)) 0 0]; rfl
   · rw [stL4_r0, r3, rr2, r0]; rfl
   · rw [frame_block (is := [vstl 4 24 0]) (by decide) s3, f3, f2, f1]
 
-theorem tail2_step (s : State) (hR : EncRegs s) : TailStep 2 s (isa.runBlock encTail2 s) := by
+theorem tail2_step (s : State) (hR : EncRegs s) : TailStep true 2 s (isa.runBlock encTail2 s) := by
   rw [encTail2_split, Isa.runBlock_append, Isa.runBlock_append]
   generalize hs1 : isa.runBlock [vmovi 2 0, vldl 2 0 1] s = s1
   have f1 : encFrame s1 = encFrame s := by rw [← hs1]; exact frame_block (by decide) s
@@ -348,9 +353,77 @@ theorem tail2_step (s : State) (hR : EncRegs s) : TailStep 2 s (isa.runBlock enc
   have f3 : encFrame s3 = encFrame s2 := by rw [← hs3]; exact frame_block (by decide) s2
   refine ⟨?_, ?_, ?_⟩
   · rw [stL4_mem, e24, e25, e26, e27, m3, m2, m1, r3, rr2, r0, o0, o1, o2, Mem32.read2]
-    simp only [VB64.encode, padChar_eq]
+    simp only [enc, ite_true, VB64.encode, padChar_eq]
     rw [encodeGroup_eq (s.mem (s.r 1)) (s.mem (s.r 1 + 1)) 0]; rfl
   · rw [stL4_r0, r3, rr2, r0]; rfl
   · rw [frame_block (is := [vstl 4 24 0]) (by decide) s3, f3, f2, f1]
+
+/-! ### Without padding -/
+
+theorem encTail1Raw_split : encTail1Raw = [vmovi 1 0, vmovi 2 0, vldl 1 0 1] ++ encCompute ++ [vstl 2 24 0] := rfl
+theorem encTail2Raw_split : encTail2Raw = [vmovi 2 0, vldl 2 0 1] ++ encCompute ++ [vstl 3 24 0] := rfl
+
+theorem stL2_mem (t : State) : (isa.runBlock [vstl 2 24 0] t).mem =
+    t.mem.write (t.r 0) [t.d 24 0, t.d 25 0] := by
+  simp only [Isa.runBlock, isa, step, stL, setR_mem, List.ofFn_succ, List.ofFn_zero]; rfl
+theorem stL3_mem (t : State) : (isa.runBlock [vstl 3 24 0] t).mem =
+    t.mem.write (t.r 0) [t.d 24 0, t.d 25 0, t.d 26 0] := by
+  simp only [Isa.runBlock, isa, step, stL, setR_mem, List.ofFn_succ, List.ofFn_zero]; rfl
+theorem stL2_r0 (t : State) : (isa.runBlock [vstl 2 24 0] t).r 0 = t.r 0 + 2 := by
+  simp [Isa.runBlock, isa, step, stL, State.setR, at32]
+theorem stL3_r0 (t : State) : (isa.runBlock [vstl 3 24 0] t).r 0 = t.r 0 + 3 := by
+  simp [Isa.runBlock, isa, step, stL, State.setR, at32]
+
+theorem raw1_step (s : State) (hR : EncRegs s) : TailStep false 1 s (isa.runBlock encTail1Raw s) := by
+  rw [encTail1Raw_split, Isa.runBlock_append, Isa.runBlock_append]
+  generalize hs1 : isa.runBlock [vmovi 1 0, vmovi 2 0, vldl 1 0 1] s = s1
+  have f1 : encFrame s1 = encFrame s := by rw [← hs1]; exact frame_block (by decide) s
+  have m1 : s1.mem = s.mem := by rw [← hs1]; exact mem_block (by decide) s
+  have r0 : s1.r 0 = s.r 0 := by rw [← hs1]; exact r_block 0 (by decide) s
+  have d0 : s1.d 0 0 = s.mem (s.r 1) := by rw [← hs1]; lsimp
+  have d1 : s1.d 1 0 = 0 := by rw [← hs1]; lsimp
+  have d2 : s1.d 2 0 = 0 := by rw [← hs1]; lsimp
+  have hout := encC_out s1 (encRegs_of_frame f1 hR) 0
+  have f2 := frame_block (is := encCompute) (by decide) s1
+  have m2 := encC_mem s1; have rr2 := encC_r s1
+  generalize isa.runBlock encCompute s1 = s2 at hout f2 m2 rr2
+  rw [d0, d1, d2] at hout
+  obtain ⟨o0, o1, -, -⟩ := hout
+  refine ⟨?_, ?_, ?_⟩
+  · rw [stL2_mem, m2, m1, rr2, r0, o0, o1, Mem32.read1]
+    simp only [enc, Bool.false_eq_true, ite_false, VB64.encodeRaw]
+    rw [encodeGroup_eq (s.mem (s.r 1)) 0 0]; rfl
+  · rw [stL2_r0, rr2, r0]; rfl
+  · rw [frame_block (is := [vstl 2 24 0]) (by decide) s2, f2, f1]
+
+theorem raw2_step (s : State) (hR : EncRegs s) : TailStep false 2 s (isa.runBlock encTail2Raw s) := by
+  rw [encTail2Raw_split, Isa.runBlock_append, Isa.runBlock_append]
+  generalize hs1 : isa.runBlock [vmovi 2 0, vldl 2 0 1] s = s1
+  have f1 : encFrame s1 = encFrame s := by rw [← hs1]; exact frame_block (by decide) s
+  have m1 : s1.mem = s.mem := by rw [← hs1]; exact mem_block (by decide) s
+  have r0 : s1.r 0 = s.r 0 := by rw [← hs1]; exact r_block 0 (by decide) s
+  have d0 : s1.d 0 0 = s.mem (s.r 1) := by rw [← hs1]; lsimp
+  have d1 : s1.d 1 0 = s.mem (s.r 1 + 1) := by rw [← hs1]; lsimp
+  have d2 : s1.d 2 0 = 0 := by rw [← hs1]; lsimp
+  have hout := encC_out s1 (encRegs_of_frame f1 hR) 0
+  have f2 := frame_block (is := encCompute) (by decide) s1
+  have m2 := encC_mem s1; have rr2 := encC_r s1
+  generalize isa.runBlock encCompute s1 = s2 at hout f2 m2 rr2
+  rw [d0, d1, d2] at hout
+  obtain ⟨o0, o1, o2, -⟩ := hout
+  refine ⟨?_, ?_, ?_⟩
+  · rw [stL3_mem, m2, m1, rr2, r0, o0, o1, o2, Mem32.read2]
+    simp only [enc, Bool.false_eq_true, ite_false, VB64.encodeRaw]
+    rw [encodeGroup_eq (s.mem (s.r 1)) (s.mem (s.r 1 + 1)) 0]; rfl
+  · rw [stL3_r0, rr2, r0]; rfl
+  · rw [frame_block (is := [vstl 3 24 0]) (by decide) s2, f2, f1]
+
+theorem tail_step (pad : Bool) (r : Nat) (hr : r = 1 ∨ r = 2) (s : State) (hR : EncRegs s) :
+    TailStep pad r s (isa.runBlock (encTail pad r) s) := by
+  rcases hr with rfl | rfl <;> cases pad
+  · exact raw1_step s hR
+  · exact tail1_step s hR
+  · exact raw2_step s hR
+  · exact tail2_step s hR
 
 end VB64.Arm32

@@ -16,30 +16,36 @@ def header (arch : String) : String :=
 def footer : String :=
   "#if defined(__linux__) && defined(__ELF__)\n.section .note.GNU-stack,\"\",%progbits\n#endif\n#endif\n"
 
+/-- One architecture's functions: each routine with the standard alphabet and
+    padding, then its unpadded counterpart with the URL-safe alphabet. -/
+def functions {P : Type} (print : String → P → String) (fs : List (String × (Alphabet → P) × (Alphabet → P))) : String :=
+  "\n".intercalate (fs.map (fun (name, std, _) => print s!"vb64_{name}" (std .std)) ++
+    fs.map (fun (name, _, raw) => print s!"vb64url_{name}" (raw .url))) ++ "\n"
+
 def main (args : List String) : IO Unit := do
   let dir := args.headD "../asm"
   IO.FS.createDirAll dir
-  IO.FS.writeFile s!"{dir}/aarch64.S" <|
-    header "aarch64" ++ Arm.printFunction "vb64_encode_neon" Arm.encode ++ "\n" ++
-    Arm.printFunction "vb64_decode_neon" Arm.decode ++ "\n" ++
-    Arm.printFunction "vb64_encode_neon_dit" Arm.encodeDit ++ "\n" ++
-    Arm.printFunction "vb64_decode_neon_dit" Arm.decodeDit ++ "\n" ++ footer
-  IO.FS.writeFile s!"{dir}/x86_64.S" <|
-    header "x86_64" ++ ".intel_syntax noprefix\n" ++
-    X86.printFunction "vb64_encode_ssse3" X86.encodeSsse3 ++ "\n" ++
-    X86.printFunction "vb64_decode_ssse3" X86.decodeSsse3 ++ "\n" ++
-    X86.printFunction "vb64_encode_x64" X86.encodeScalar ++ "\n" ++
-    X86.printFunction "vb64_decode_x64" X86.decodeScalar ++ "\n" ++
-    X86.printFunction "vb64_encode_avx2" X86.encodeAvx2 ++ "\n" ++
-    X86.printFunction "vb64_decode_avx2" X86.decodeAvx2 ++ "\n" ++ footer
+  IO.FS.writeFile s!"{dir}/aarch64.S" <| header "aarch64" ++ functions Arm.printFunction [
+    ("encode_neon", @Arm.encode, @Arm.encodeRaw),
+    ("decode_neon", @Arm.decode, @Arm.decodeRaw),
+    ("encode_neon_dit", @Arm.encodeDit, @Arm.encodeRawDit),
+    ("decode_neon_dit", @Arm.decodeDit, @Arm.decodeRawDit)] ++ footer
+  IO.FS.writeFile s!"{dir}/x86_64.S" <| header "x86_64" ++ ".intel_syntax noprefix\n" ++
+    functions X86.printFunction [
+    ("encode_ssse3", @X86.encodeSsse3, @X86.encodeRawSsse3),
+    ("decode_ssse3", @X86.decodeSsse3, @X86.decodeRawSsse3),
+    ("encode_x64", @X86.encodeScalar, @X86.encodeRawScalar),
+    ("decode_x64", @X86.decodeScalar, @X86.decodeRawScalar),
+    ("encode_avx2", @X86.encodeAvx2, @X86.encodeRawAvx2),
+    ("decode_avx2", @X86.decodeAvx2, @X86.decodeRawAvx2)] ++ footer
   -- ARMv7-A NEON (A32)
-  IO.FS.writeFile s!"{dir}/armv7.S" <|
-    header "arm" ++ ".syntax unified\n.arm\n.fpu neon\n" ++
-    Arm32.printFunction "vb64_encode_armv7_neon" Arm32.encode ++ "\n" ++
-    Arm32.printFunction "vb64_decode_armv7_neon" Arm32.decode ++ "\n" ++ footer
-  IO.FS.writeFile s!"{dir}/i686.S" <|
-    header "i386" ++ ".intel_syntax noprefix\n" ++
-    X86_32.printFunction "vb64_encode_i686_ssse3" X86_32.encodeSsse3 ++ "\n" ++
-    X86_32.printFunction "vb64_decode_i686_ssse3" X86_32.decodeSsse3 ++ "\n" ++
-    X86_32.printFunction "vb64_encode_i686" X86_32.encodeScalar ++ "\n" ++
-    X86_32.printFunction "vb64_decode_i686" X86_32.decodeScalar ++ "\n" ++ footer
+  IO.FS.writeFile s!"{dir}/armv7.S" <| header "arm" ++ ".syntax unified\n.arm\n.fpu neon\n" ++
+    functions Arm32.printFunction [
+    ("encode_armv7_neon", @Arm32.encode, @Arm32.encodeRaw),
+    ("decode_armv7_neon", @Arm32.decode, @Arm32.decodeRaw)] ++ footer
+  IO.FS.writeFile s!"{dir}/i686.S" <| header "i386" ++ ".intel_syntax noprefix\n" ++
+    functions X86_32.printFunction [
+    ("encode_i686_ssse3", @X86_32.encodeSsse3, @X86_32.encodeRawSsse3),
+    ("decode_i686_ssse3", @X86_32.decodeSsse3, @X86_32.decodeRawSsse3),
+    ("encode_i686", @X86_32.encodeScalar, @X86_32.encodeRawScalar),
+    ("decode_i686", @X86_32.decodeScalar, @X86_32.decodeRawScalar)] ++ footer

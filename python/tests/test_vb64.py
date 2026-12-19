@@ -82,6 +82,53 @@ class DecodeTest(unittest.TestCase):
         self.assertEqual(vb64.encode(b""), b"")
 
 
+def url_encode(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=")
+
+
+def url_canonical(s):
+    if set(s) & set(b"+/=") or len(s) % 4 == 1:
+        return None
+    try:
+        out = base64.b64decode(s + b"=" * (-len(s) % 4), altchars=b"-_", validate=True)
+    except binascii.Error:
+        return None
+    return out if url_encode(out) == s else None
+
+
+class UrlTest(unittest.TestCase):
+    def test_matches_stdlib(self):
+        for n in list(range(200)) + [1 << 10, (1 << 16) + 1, 1 << 20]:
+            data = os.urandom(n)
+            enc = vb64.encode_url(data)
+            self.assertEqual(enc, url_encode(data), n)
+            self.assertEqual(vb64.decode_url(enc), data, n)
+            self.assertEqual(vb64.decode_url(enc.decode()), data, n)
+
+    def test_jwt_header(self):
+        header = b'{"alg":"HS256","typ":"JWT"}'
+        self.assertEqual(vb64.encode_url(header), b"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9")
+
+    def test_strict_rejections(self):
+        for bad in [b"A", b"QR", b"QUJ", b"QQ==", b"QUI=", b"AAAAA", b"AA+/", b"AAAA\n", b"AA A", b"\x80AAA"]:
+            with self.assertRaises(vb64.Error, msg=bad):
+                vb64.decode_url(bad)
+
+    def test_agrees_with_canonical_stdlib(self):
+        rng = random.Random(2)
+        for _ in range(20000):
+            s = url_encode(os.urandom(rng.randrange(100)))
+            if s and rng.random() < 0.7:
+                i = rng.randrange(len(s))
+                s = s[:i] + bytes([rng.choice(b"AZaz09-_+/= \n\x80")]) + s[i + 1:]
+            want = url_canonical(s)
+            if want is None:
+                with self.assertRaises(vb64.Error, msg=s):
+                    vb64.decode_url(s)
+            else:
+                self.assertEqual(vb64.decode_url(s), want, s)
+
+
 class ThreadTest(unittest.TestCase):
     def test_always_invalid_mutable_buffer(self):
         # Install the new invalid byte before clearing the old one. A decode

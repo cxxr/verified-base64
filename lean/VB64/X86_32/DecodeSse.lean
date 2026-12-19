@@ -9,6 +9,8 @@ set_option linter.unusedSimpArgs false
 namespace VB64.X86_32
 open Instr
 
+variable [A : Alphabet]
+
 /-- The three constants kept in xmm5..xmm7. -/
 structure DRegs (s : State) : Prop where
   c5 : s.x 5 = X86.vecOf (X86.splat 0x0f)
@@ -19,36 +21,45 @@ structure DRegs (s : State) : Prop where
 structure DStack (s : State) : Prop where
   l16 : loadV s esp 16 = X86.vecOf X86.decLutLo
   l32 : loadV s esp 32 = X86.vecOf X86.decLutHi
-  l48 : loadV s esp 48 = X86.vecOf (X86.splat 0x2f)
+  l48 : loadV s esp 48 = X86.vecOf (X86.splat X86.decCmp)
   l64 : loadV s esp 64 = X86.vecOf X86.decLutRoll
   l96 : loadV s esp 96 = X86.vecOf (X86.dwords 0x00011000)
 
 def errX (s : State) : Prop := ∃ i, s.x 4 i ≠ 0
 
-def decSsePre : List Instr := decSseBody.take 23
+/-- `decSseBody` up to the first store. -/
+def decSsePre : List Instr := decSseBody.take (12 + decIndex.length + 7)
 def dSseAdv : List Instr := [addi esi 16, addi edi 12, subi ebp 16]
 def dStore : List Instr := [storeq edi 0 0, psrldq 0 8, stored edi 8 0]
-theorem decSseBody_split : decSseBody = decSsePre ++ dStore ++ dSseAdv := rfl
+theorem decSseBody_split : decSseBody = decSsePre ++ dStore ++ dSseAdv := by cases A <;> rfl
 
 theorem decSsePre_x0 (s : State) (hR : DRegs s) (hS : DStack s) :
     (isa.runBlock decSsePre s).x 0 = X86.coreV (loadV s esi 0) := by
-  simp only [decSsePre, decSseBody, List.take]
-  vsimp
-  simp only [hR.c5, hR.c6, hR.c7, hS.l16, hS.l32, hS.l48, hS.l64, hS.l96, X86.coreV, X86.valV, X86.hiV, lane_eq]
-  simp (config := {decide := true})
+  obtain ⟨c5, c6, c7⟩ := hR
+  obtain ⟨l16, l32, l48, l64, l96⟩ := hS
+  cases A <;>
+  · simp only [decSsePre, decSseBody, decIndex, List.cons_append, List.nil_append, List.length, List.take]
+    vsimp
+    simp only [c5, c6, c7, l16, l32, l48, l64, l96, X86.coreV, X86.valV, X86.hiV, ← X86.cmp_std, ← X86.cmp_url,
+      lane_eq]
+    simp (config := {decide := true})
 
 theorem decSsePre_x4 (s : State) (hR : DRegs s) (hS : DStack s) :
     (isa.runBlock decSsePre s).x 4 = X86.lane (· ||| ·) (s.x 4) (X86.errV (loadV s esi 0)) := by
-  simp only [decSsePre, decSseBody, List.take]
-  vsimp
-  simp only [hR.c5, hR.c6, hR.c7, hS.l16, hS.l32, hS.l48, hS.l64, hS.l96, X86.errV, X86.hiV, lane_eq]
-  simp (config := {decide := true})
+  obtain ⟨c5, c6, c7⟩ := hR
+  obtain ⟨l16, l32, l48, l64, l96⟩ := hS
+  cases A <;>
+  · simp only [decSsePre, decSseBody, decIndex, List.cons_append, List.nil_append, List.length, List.take]
+    vsimp
+    simp only [c5, c6, c7, l16, l32, l48, l64, l96, X86.errV, X86.hiV, lane_eq]
+    simp (config := {decide := true})
 
 theorem decSsePre_r (s : State) (r : Reg) : (isa.runBlock decSsePre s).r r = s.r r :=
-  r_block [] (by decide) s r (by simp)
-theorem decSsePre_mem (s : State) : (isa.runBlock decSsePre s).mem = s.mem := mem_block (by decide) s
+  r_block [] (by decide_alphabet) s r (by simp)
+theorem decSsePre_mem (s : State) : (isa.runBlock decSsePre s).mem = s.mem :=
+  mem_block (by decide_alphabet) s
 theorem decSsePre_x (s : State) (k : X) (hk : 5 ≤ k.val) : (isa.runBlock decSsePre s).x k = s.x k :=
-  x_block [0, 1, 2, 3, 4] (by decide) s k (by
+  x_block [0, 1, 2, 3, 4] (by decide_alphabet) s k (by
     simp only [List.mem_cons, List.not_mem_nil, or_false]; intro h
     rcases h with rfl | rfl | rfl | rfl | rfl <;> revert hk <;> decide)
 

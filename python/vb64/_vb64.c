@@ -34,7 +34,21 @@ static void release_source(Py_buffer *view) {
   if (view->obj != NULL) PyBuffer_Release(view);
 }
 
-static PyObject *vb64_py_encode(PyObject *Py_UNUSED(module), PyObject *arg) {
+typedef struct {
+  size_t (*encoded_len)(size_t);
+  size_t (*encode)(uint8_t *, const uint8_t *, size_t);
+  size_t (*decode_capacity)(size_t);
+  ptrdiff_t (*decode)(uint8_t *, const uint8_t *, size_t);
+  const char *invalid;
+} codec;
+
+static size_t std_decode_capacity(size_t n) { return VB64_DECODE_CAPACITY(n); }
+static const codec std_codec = {vb64_encoded_len, vb64_encode, std_decode_capacity,
+                                vb64_decode, "invalid base64 input"};
+static const codec url_codec = {vb64url_encoded_len, vb64url_encode, vb64url_decoded_len,
+                                vb64url_decode, "invalid base64url input"};
+
+static PyObject *encode_with(const codec *c, PyObject *arg) {
   Py_buffer src;
   if (get_source(arg, &src, 0) < 0) return NULL;
   size_t n = (size_t)src.len;
@@ -42,7 +56,7 @@ static PyObject *vb64_py_encode(PyObject *Py_UNUSED(module), PyObject *arg) {
     release_source(&src);
     return PyErr_NoMemory();
   }
-  PyObject *out = PyBytes_FromStringAndSize(NULL, (Py_ssize_t)VB64_ENCODED_LEN(n));
+  PyObject *out = PyBytes_FromStringAndSize(NULL, (Py_ssize_t)c->encoded_len(n));
   if (out == NULL) {
     release_source(&src);
     return NULL;
@@ -50,20 +64,21 @@ static PyObject *vb64_py_encode(PyObject *Py_UNUSED(module), PyObject *arg) {
   uint8_t *dst = (uint8_t *)PyBytes_AS_STRING(out);
   if (n >= NOGIL_THRESHOLD && PyBytes_CheckExact(arg)) {
     Py_BEGIN_ALLOW_THREADS
-    vb64_encode(dst, src.buf, n);
+    c->encode(dst, src.buf, n);
     Py_END_ALLOW_THREADS
   } else {
-    vb64_encode(dst, src.buf, n);
+    c->encode(dst, src.buf, n);
   }
   release_source(&src);
   return out;
 }
 
-static PyObject *vb64_py_decode(PyObject *module, PyObject *arg) {
+static PyObject *decode_with(const codec *c, PyObject *module, PyObject *arg) {
   Py_buffer src;
   if (get_source(arg, &src, 1) < 0) return NULL;
   size_t n = (size_t)src.len;
-  PyObject *out = PyBytes_FromStringAndSize(NULL, (Py_ssize_t)VB64_DECODE_CAPACITY(n));
+  size_t capacity = c->decode_capacity(n);
+  PyObject *out = PyBytes_FromStringAndSize(NULL, (Py_ssize_t)capacity);
   if (out == NULL) {
     release_source(&src);
     return NULL;
@@ -72,21 +87,33 @@ static PyObject *vb64_py_decode(PyObject *module, PyObject *arg) {
   ptrdiff_t got;
   if (n >= NOGIL_THRESHOLD && (PyBytes_CheckExact(arg) || PyUnicode_Check(arg))) {
     Py_BEGIN_ALLOW_THREADS
-    got = vb64_decode(dst, src.buf, n);
+    got = c->decode(dst, src.buf, n);
     Py_END_ALLOW_THREADS
   } else {
-    got = vb64_decode(dst, src.buf, n);
+    got = c->decode(dst, src.buf, n);
   }
   release_source(&src);
   if (got < 0) {
     Py_DECREF(out);
-    PyErr_SetString(get_state(module)->error, "invalid base64 input");
+    PyErr_SetString(get_state(module)->error, c->invalid);
     return NULL;
   }
-  if ((size_t)got != VB64_DECODE_CAPACITY(n) &&
-      _PyBytes_Resize(&out, (Py_ssize_t)got) < 0)
+  if ((size_t)got != capacity && _PyBytes_Resize(&out, (Py_ssize_t)got) < 0)
     return NULL;
   return out;
+}
+
+static PyObject *vb64_py_encode(PyObject *Py_UNUSED(module), PyObject *arg) {
+  return encode_with(&std_codec, arg);
+}
+static PyObject *vb64_py_decode(PyObject *module, PyObject *arg) {
+  return decode_with(&std_codec, module, arg);
+}
+static PyObject *vb64_py_encode_url(PyObject *Py_UNUSED(module), PyObject *arg) {
+  return encode_with(&url_codec, arg);
+}
+static PyObject *vb64_py_decode_url(PyObject *module, PyObject *arg) {
+  return decode_with(&url_codec, module, arg);
 }
 
 static PyObject *vb64_py_impl(PyObject *Py_UNUSED(module), PyObject *Py_UNUSED(unused)) {
@@ -104,6 +131,15 @@ static PyMethodDef vb64_methods[] = {
      "ASCII str. Raises vb64.Error on any non-alphabet character (including\n"
      "whitespace), bad padding or non-zero trailing bits. The wrapper branches\n"
      "on validity and output length. Keep the input stable throughout the call."},
+    {"encode_url", vb64_py_encode_url, METH_O,
+     "encode_url(data, /)\n--\n\n"
+     "Return the unpadded base64url encoding of a bytes-like object, as used\n"
+     "in JWTs. Keep the input stable throughout the call."},
+    {"decode_url", vb64_py_decode_url, METH_O,
+     "decode_url(data, /)\n--\n\n"
+     "Strictly decode unpadded base64url from a bytes-like object or ASCII\n"
+     "str. Raises vb64.Error on padding, on + and /, and on everything that\n"
+     "decode rejects. Keep the input stable throughout the call."},
     {"impl", vb64_py_impl, METH_NOARGS,
      "impl()\n--\n\nName of the implementation selected at runtime."},
     {NULL, NULL, 0, NULL},

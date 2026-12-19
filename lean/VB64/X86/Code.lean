@@ -1,4 +1,5 @@
 import VB64.X86.Isa
+import VB64.Alphabet
 
 /-
   x86-64 implementations (untrusted: proven correct).
@@ -11,10 +12,15 @@ import VB64.X86.Isa
   rdi, rsi, rdx and r8 (saved dst) are the only registers that steer
   addresses or branches. Data lives in rax, rcx, r9, r10, r11 and xmm0..15.
   No callee-saved register is written and the stack is never touched.
+
+  The alphabet is a parameter, and `Raw` programs leave out the padding. The
+  `vb64url_*` symbols are the raw programs with the URL-safe alphabet.
 -/
 
 namespace VB64.X86
 open Instr
+
+variable [A : Alphabet]
 
 def rax : Reg := 0
 def rcx : Reg := 1
@@ -34,7 +40,9 @@ def splat (b : Nat) : List Byte := bytes16 (List.replicate 16 b)
 /-! ## Encode -/
 
 def encShuf : List Byte := bytes16 [1, 0, 2, 1, 4, 3, 5, 4, 7, 6, 8, 7, 10, 9, 11, 10]
-def encLut : List Byte := bytes16 [71, 252, 252, 252, 252, 252, 252, 252, 252, 252, 252, 237, 240, 65, 0, 0]
+/-- Sextet → char offsets by class: a-z, ten digits, chars 62 and 63, A-Z. -/
+def encLut : List Byte :=
+  bytes16 [71, 252, 252, 252, 252, 252, 252, 252, 252, 252, 252, (char62 + 194) % 256, (char63 + 193) % 256, 65, 0, 0]
 
 def encConsts : List Instr :=
   [ xconst 7 encShuf, xconst 8 (dwords 0x0fc0fc00), xconst 9 (dwords 0x04000040),
@@ -59,8 +67,8 @@ def encMap : List Instr :=
   [ xor r11 r11,
     movi r10 25, sub r10 rcx, sari r10 63, andi r10 6, add r11 r10,
     movi r10 51, sub r10 rcx, sari r10 63, andi r10 75, sub r11 r10,
-    movi r10 61, sub r10 rcx, sari r10 63, andi r10 15, sub r11 r10,
-    movi r10 62, sub r10 rcx, sari r10 63, andi r10 3, add r11 r10,
+    movi r10 61, sub r10 rcx, sari r10 63, andi r10 (58 - char62), sub r11 r10,
+    movi r10 62, sub r10 rcx, sari r10 63, andi r10 (char63 - char62 - 1), add r11 r10,
     add rcx r11, addi rcx 65 ]
 
 /-- Sextet `k` of the 24-bit group in rax, stored as char `k` at rdi. -/
@@ -80,16 +88,33 @@ def encTail2 : List Instr :=
   [ ldb rax rsi 0, shli rax 16, ldb rcx rsi 1, shli rcx 8, or rax rcx ] ++
   encSextet 0 ++ encSextet 1 ++ encSextet 2 ++ [ movi rcx 61, stb rdi 3 rcx, addi rdi 4 ]
 
-def encScalarPart : P :=
+def encTail1Raw : List Instr :=
+  [ ldb rax rsi 0, shli rax 16 ] ++ encSextet 0 ++ encSextet 1 ++ [ addi rdi 2 ]
+
+def encTail2Raw : List Instr :=
+  [ ldb rax rsi 0, shli rax 16, ldb rcx rsi 1, shli rcx 8, or rax rcx ] ++
+  encSextet 0 ++ encSextet 1 ++ encSextet 2 ++ [ addi rdi 3 ]
+
+def encTail (pad : Bool) (r : Nat) : List Instr :=
+  match pad, r with
+  | true, 1 => encTail1
+  | true, _ => encTail2
+  | false, 1 => encTail1Raw
+  | false, _ => encTail2Raw
+
+def encScalarPart (pad : Bool) : P :=
   .seq (.while (.geu rdx 3) (.block encScalarBody)) <|
-  .ite (.eqi rdx 1) (.block encTail1) (.ite (.eqi rdx 2) (.block encTail2) (.block []))
+  .ite (.eqi rdx 1) (.block (encTail pad 1)) (.ite (.eqi rdx 2) (.block (encTail pad 2)) (.block []))
 
 def encodeFinal : List Instr := [ mov rax rdi, sub rax r8 ]
 
-def encodeSsse3 : P :=
+def encodeSsse3With (pad : Bool) : P :=
   .seq (.seq (.block ([mov r8 rdi] ++ encConsts)) <|
-        .seq (.while (.geu rdx 28) (.block encSseBody)) encScalarPart)
+        .seq (.while (.geu rdx 28) (.block encSseBody)) (encScalarPart pad))
        (.block encodeFinal)
+
+def encodeSsse3 : P := encodeSsse3With true
+def encodeRawSsse3 : P := encodeSsse3With false
 
 /-! ## AVX2 encode -/
 
@@ -112,31 +137,55 @@ def encAvxConsts : List Instr :=
     vconst 10 (dwords 0x003f03f0), vconst 11 (dwords 0x01000010),
     vconst 12 (splat 51), vconst 13 (splat 26), vconst 14 (splat 13), vconst 15 encLut ]
 
-def encodeAvx2 : P :=
+def encodeAvx2With (pad : Bool) : P :=
   .seq (.seq (.block ([mov r8 rdi] ++ encAvxConsts)) <|
         .seq (.while (.geu rdx 52) (.block encAvxBody)) <|
         .seq (.block [vzeroupper]) <|
-        .seq (.while (.geu rdx 28) (.block encSseBody)) encScalarPart)
+        .seq (.while (.geu rdx 28) (.block encSseBody)) (encScalarPart pad))
        (.block encodeFinal)
 
-def encodeScalar : P :=
-  .seq (.seq (.block [mov r8 rdi]) encScalarPart) (.block encodeFinal)
+def encodeAvx2 : P := encodeAvx2With true
+def encodeRawAvx2 : P := encodeAvx2With false
+
+def encodeScalarWith (pad : Bool) : P :=
+  .seq (.seq (.block [mov r8 rdi]) (encScalarPart pad)) (.block encodeFinal)
+
+def encodeScalar : P := encodeScalarWith true
+def encodeRawScalar : P := encodeScalarWith false
 
 /-! ## Decode -/
 
+/-- A char is outside the alphabet iff its entries here (by low nibble) and in
+    `decLutHi` (by high nibble) share a bit. -/
 def decLutLo : List Byte :=
-  bytes16 [0x15, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x13, 0x1A, 0x1B, 0x1B, 0x1B, 0x1A]
+  match A with
+  | .std => bytes16 [0x15, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x13, 0x1A, 0x1B, 0x1B, 0x1B, 0x1A]
+  | .url => bytes16 [0x15, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x13, 0x3B, 0x3B, 0x3A, 0x3B, 0x33]
 def decLutHi : List Byte :=
-  bytes16 [0x10, 0x10, 0x01, 0x02, 0x04, 0x08, 0x04, 0x08, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10]
+  match A with
+  | .std => bytes16 [0x10, 0x10, 0x01, 0x02, 0x04, 0x08, 0x04, 0x08, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10]
+  | .url => bytes16 [0x10, 0x10, 0x01, 0x02, 0x04, 0x08, 0x04, 0x20, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10]
+/-- What to add to a char to get its sextet, by the index from `decIndex`. -/
 def decLutRoll : List Byte :=
-  bytes16 [0, 16, 19, 4, 256 - 65, 256 - 65, 256 - 71, 256 - 71, 0, 0, 0, 0, 0, 0, 0, 0]
+  match A with
+  | .std => bytes16 [0, 16, 19, 4, 256 - 65, 256 - 65, 256 - 71, 256 - 71, 0, 0, 0, 0, 0, 0, 0, 0]
+  | .url => bytes16 [0, 17, 4, 256 - 65, 256 - 65, 256 - 32, 256 - 71, 256 - 71, 0, 0, 0, 0, 0, 0, 0, 0]
+/-- The char that `decIndex` compares with: `/` or `_`. -/
+def decCmp : Nat := char63
 def decPack : List Byte :=
   bytes16 [2, 1, 0, 6, 5, 4, 10, 9, 8, 14, 13, 12, 0x80, 0x80, 0x80, 0x80]
 
 def decConsts : List Instr :=
-  [ xconst 7 (splat 0x0f), xconst 8 decLutLo, xconst 9 decLutHi, xconst 10 (splat 0x2f),
+  [ xconst 7 (splat 0x0f), xconst 8 decLutLo, xconst 9 decLutHi, xconst 10 (splat decCmp),
     xconst 11 decLutRoll, xconst 12 (words 0x0140), xconst 13 (dwords 0x00011000),
     xconst 14 decPack ]
+
+/-- xmm4 := index into `decLutRoll`. The high nibble (xmm1) separates all runs
+    but one, so subtract 1 for `/`, or for every char below `_`. -/
+def decIndex : List Instr :=
+  match A with
+  | .std => [ movdqa 4 0, pcmpeqb 4 10, paddb 4 1 ]
+  | .url => [ movdqa 4 10, pcmpgtb 4 0, paddb 4 1 ]
 
 /-- 16 chars → 12 bytes. Invalid chars leave non-zero bytes in xmm6. -/
 def decSseBody : List Instr :=
@@ -145,9 +194,8 @@ def decSseBody : List Instr :=
     movdqa 2 0, pand 2 7,
     movdqa 3 8, pshufb 3 2,
     movdqa 4 9, pshufb 4 1,
-    pand 3 4, por 6 3,
-    movdqa 4 0, pcmpeqb 4 10, paddb 4 1,
-    movdqa 5 11, pshufb 5 4,
+    pand 3 4, por 6 3 ] ++ decIndex ++
+  [ movdqa 5 11, pshufb 5 4,
     paddb 0 5,
     pmaddubsw 0 12, pmaddwd 0 13, pshufb 0 14,
     storeq rdi 0 0, psrldq 0 8, stored rdi 8 0,
@@ -160,7 +208,7 @@ def flagBit : Nat := 2 ^ 40
     alphabet. Temps rcx, r10, r11. -/
 def decChar (k : Nat) : List Instr :=
   [ shli rax 6, ldb rcx rsi k ] ++
-  ([(65, 90, 0), (97, 122, 26), (48, 57, 52), (43, 43, 62), (47, 47, 63)].flatMap fun (lo, hi, base) =>
+  (runs.flatMap fun (lo, hi, base) =>
     [ mov r10 rcx, subi r10 lo,
       movi r11 (BitVec.ofNat 64 hi), sub r11 rcx, or r11 r10, sari r11 63, not r11,
       addi r10 base, and r10 r11, or rax r10,
@@ -224,12 +272,48 @@ def decodeSsse3 : P :=
 
 def decodeScalar : P := decodeWith decScalarPart
 
+/-! ### Without padding
+
+Every full quad is plain, so the loops run to the end and leave 0 to 3 chars. -/
+
+/-- xmm6 |= the low `bits` bits of the group in rax, which must be zero. -/
+def checkZero (bits : Nat) : List Instr := [ mov r10 rax, andi r10 (2 ^ bits - 1), movq 5 r10, por 6 5 ]
+
+/-- Two chars → one byte. -/
+def decTwo : List Instr :=
+  [ xor rax rax ] ++ decChar 0 ++ decChar 1 ++ checkZero 4 ++
+  [ mov r10 rax, shri r10 4, stb rdi 0 r10, shri rax 24, movq 5 rax, por 6 5, addi rdi 1 ]
+
+/-- Three chars → two bytes. -/
+def decThree : List Instr :=
+  [ xor rax rax ] ++ decChar 0 ++ decChar 1 ++ decChar 2 ++ checkZero 2 ++
+  [ mov r10 rax, shri r10 10, stb rdi 0 r10, mov r10 rax, shri r10 2, stb rdi 1 r10,
+    shri rax 24, movq 5 rax, por 6 5, addi rdi 2 ]
+
+def decRawPart : P :=
+  .seq (.while (.geu rdx 4) (.block decScalarBody)) <|
+  .ite (.eqi rdx 3) (.block decThree) <|
+  .ite (.eqi rdx 2) (.block decTwo) <|
+  .ite (.eqi rdx 1) (.block decBad) (.block [])
+
+def decodeRawWith (main : P) : P := .seq (.seq (.block decSetup) main) (.block decodeFinal)
+
+def decodeRawSsse3 : P :=
+  decodeRawWith (.seq (.block decConsts) (.seq (.while (.geu rdx 16) (.block decSseBody)) decRawPart))
+
+def decodeRawScalar : P := decodeRawWith decRawPart
+
 /-! ## AVX2 decode -/
 
 def decAvxConsts : List Instr :=
-  [ vconst 7 (splat 0x0f), vconst 8 decLutLo, vconst 9 decLutHi, vconst 10 (splat 0x2f),
+  [ vconst 7 (splat 0x0f), vconst 8 decLutLo, vconst 9 decLutHi, vconst 10 (splat decCmp),
     vconst 11 decLutRoll, vconst 12 (words 0x0140), vconst 13 (dwords 0x00011000),
     vconst 14 decPack, v256 .pxor 6 6 ]
+
+def decAvxIndex : List Instr :=
+  match A with
+  | .std => [ v256 .movdqa 4 0, v256 .pcmpeqb 4 10, v256 .paddb 4 1 ]
+  | .url => [ v256 .movdqa 4 10, v256 .pcmpgtb 4 0, v256 .paddb 4 1 ]
 
 /-- 32 chars → 24 bytes; `decSseBody` on each 128-bit half. -/
 def decAvxBody : List Instr :=
@@ -238,9 +322,8 @@ def decAvxBody : List Instr :=
     v256 .movdqa 2 0, v256 .pand 2 7,
     v256 .movdqa 3 8, v256 .pshufb 3 2,
     v256 .movdqa 4 9, v256 .pshufb 4 1,
-    v256 .pand 3 4, v256 .por 6 3,
-    v256 .movdqa 4 0, v256 .pcmpeqb 4 10, v256 .paddb 4 1,
-    v256 .movdqa 5 11, v256 .pshufb 5 4,
+    v256 .pand 3 4, v256 .por 6 3 ] ++ decAvxIndex ++
+  [ v256 .movdqa 5 11, v256 .pshufb 5 4,
     v256 .paddb 0 5,
     v256 .pmaddubsw 0 12, v256 .pmaddwd 0 13, v256 .pshufb 0 14,
     vextract 1 0, vstoreq rdi 0 0, vstored2 rdi 8 0, vstoreq rdi 12 1, vstored2 rdi 20 1,
@@ -254,5 +337,11 @@ def decodeAvx2 : P :=
     .seq (.while (.geu rdx 36) (.block decAvxBody)) <|
     .seq (.block decAvxFold) <|
     .seq (.while (.geu rdx 20) (.block decSseBody)) decScalarPart)
+
+def decodeRawAvx2 : P :=
+  decodeRawWith (.seq (.block decAvxConsts) <|
+    .seq (.while (.geu rdx 32) (.block decAvxBody)) <|
+    .seq (.block decAvxFold) <|
+    .seq (.while (.geu rdx 16) (.block decSseBody)) decRawPart)
 
 end VB64.X86

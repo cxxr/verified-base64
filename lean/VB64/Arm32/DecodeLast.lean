@@ -6,7 +6,11 @@ set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 set_option linter.deprecated false
 
+set_option linter.unusedSectionVars false
+
 namespace VB64.Arm32
+
+variable [A : Alphabet]
 open Instr
 
 /-! ## The final quad against `decodeLast` -/
@@ -25,15 +29,15 @@ def lastOut (c0 c1 c2 c3 : Byte) : List Byte :=
     (laneVal c1 <<< 4) ||| (lv2' c2 c3 >>> 2),
     (lv2' c2 c3 <<< 6) ||| lv3' c3 ]
 
-theorem laneVal_pad : laneVal 61 = 255 := by decide
-theorem qok_61 : qok 61 = false := by decide
+theorem laneVal_pad : laneVal 61 = 255 := by decide_alphabet
+theorem qok_61 : qok 61 = false := by decide_alphabet
 
 theorem lv_of (c : Byte) : laneVal c = if qok c then (qval c).setWidth 8 else 255 := by
   cases h : qok c
   · simp [laneVal_bad c h]
   · simp [laneVal_ok c h]
 
-theorem lastErrB_A : lastErrB 65 65 65 65 = 0 := by decide
+theorem lastErrB_A : lastErrB 65 65 65 65 = 0 := by decide_alphabet
 
 theorem mask_t : mask true = 255 := rfl
 theorem mask_f : mask false = 0 := rfl

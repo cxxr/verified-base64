@@ -388,6 +388,422 @@ SYM(vb64_decode_armv7_neon):
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .size SYM(vb64_decode_armv7_neon), .-SYM(vb64_decode_armv7_neon)
 
+.text
+.p2align 4
+.globl SYM(vb64url_encode_armv7_neon)
+.type SYM(vb64url_encode_armv7_neon), %function
+SYM(vb64url_encode_armv7_neon):
+    add r3, r0, #0
+    vldr d16, .Lvb64url_encode_armv7_neon_1+0
+    vldr d17, .Lvb64url_encode_armv7_neon_1+8
+    vldr d18, .Lvb64url_encode_armv7_neon_1+16
+    vldr d19, .Lvb64url_encode_armv7_neon_1+24
+    vldr d20, .Lvb64url_encode_armv7_neon_1+32
+    vldr d21, .Lvb64url_encode_armv7_neon_1+40
+    vldr d22, .Lvb64url_encode_armv7_neon_1+48
+    vldr d23, .Lvb64url_encode_armv7_neon_1+56
+    vmov.i8 d7, #63
+    vmov.i8 d28, #32
+    b .Lvb64url_encode_armv7_neon_5
+.p2align 4
+.Lvb64url_encode_armv7_neon_4:
+    vld3.8 {d0, d1, d2}, [r1]!
+    vshr.u8 d3, d0, #2
+    vshl.i8 d4, d0, #4
+    vshr.u8 d5, d1, #4
+    vorr d4, d4, d5
+    vand d4, d4, d7
+    vshl.i8 d5, d1, #2
+    vshr.u8 d6, d2, #6
+    vorr d5, d5, d6
+    vand d5, d5, d7
+    vand d6, d2, d7
+    vtbl.8 d24, {d16, d17, d18, d19}, d3
+    vsub.i8 d29, d3, d28
+    vtbx.8 d24, {d20, d21, d22, d23}, d29
+    vtbl.8 d25, {d16, d17, d18, d19}, d4
+    vsub.i8 d29, d4, d28
+    vtbx.8 d25, {d20, d21, d22, d23}, d29
+    vtbl.8 d26, {d16, d17, d18, d19}, d5
+    vsub.i8 d29, d5, d28
+    vtbx.8 d26, {d20, d21, d22, d23}, d29
+    vtbl.8 d27, {d16, d17, d18, d19}, d6
+    vsub.i8 d29, d6, d28
+    vtbx.8 d27, {d20, d21, d22, d23}, d29
+    vst4.8 {d24, d25, d26, d27}, [r0]!
+    sub r2, r2, #24
+.Lvb64url_encode_armv7_neon_5:
+    cmp r2, #24
+    bhs .Lvb64url_encode_armv7_neon_4
+    b .Lvb64url_encode_armv7_neon_32
+.p2align 4
+.Lvb64url_encode_armv7_neon_31:
+    vld3.8 {d0[0], d1[0], d2[0]}, [r1]!
+    vshr.u8 d3, d0, #2
+    vshl.i8 d4, d0, #4
+    vshr.u8 d5, d1, #4
+    vorr d4, d4, d5
+    vand d4, d4, d7
+    vshl.i8 d5, d1, #2
+    vshr.u8 d6, d2, #6
+    vorr d5, d5, d6
+    vand d5, d5, d7
+    vand d6, d2, d7
+    vtbl.8 d24, {d16, d17, d18, d19}, d3
+    vsub.i8 d29, d3, d28
+    vtbx.8 d24, {d20, d21, d22, d23}, d29
+    vtbl.8 d25, {d16, d17, d18, d19}, d4
+    vsub.i8 d29, d4, d28
+    vtbx.8 d25, {d20, d21, d22, d23}, d29
+    vtbl.8 d26, {d16, d17, d18, d19}, d5
+    vsub.i8 d29, d5, d28
+    vtbx.8 d26, {d20, d21, d22, d23}, d29
+    vtbl.8 d27, {d16, d17, d18, d19}, d6
+    vsub.i8 d29, d6, d28
+    vtbx.8 d27, {d20, d21, d22, d23}, d29
+    vst4.8 {d24[0], d25[0], d26[0], d27[0]}, [r0]!
+    sub r2, r2, #3
+.Lvb64url_encode_armv7_neon_32:
+    cmp r2, #3
+    bhs .Lvb64url_encode_armv7_neon_31
+    cmp r2, #1
+    bne .Lvb64url_encode_armv7_neon_58
+    vmov.i8 d1, #0
+    vmov.i8 d2, #0
+    vld1.8 {d0[0]}, [r1]!
+    vshr.u8 d3, d0, #2
+    vshl.i8 d4, d0, #4
+    vshr.u8 d5, d1, #4
+    vorr d4, d4, d5
+    vand d4, d4, d7
+    vshl.i8 d5, d1, #2
+    vshr.u8 d6, d2, #6
+    vorr d5, d5, d6
+    vand d5, d5, d7
+    vand d6, d2, d7
+    vtbl.8 d24, {d16, d17, d18, d19}, d3
+    vsub.i8 d29, d3, d28
+    vtbx.8 d24, {d20, d21, d22, d23}, d29
+    vtbl.8 d25, {d16, d17, d18, d19}, d4
+    vsub.i8 d29, d4, d28
+    vtbx.8 d25, {d20, d21, d22, d23}, d29
+    vtbl.8 d26, {d16, d17, d18, d19}, d5
+    vsub.i8 d29, d5, d28
+    vtbx.8 d26, {d20, d21, d22, d23}, d29
+    vtbl.8 d27, {d16, d17, d18, d19}, d6
+    vsub.i8 d29, d6, d28
+    vtbx.8 d27, {d20, d21, d22, d23}, d29
+    vst2.8 {d24[0], d25[0]}, [r0]!
+    b .Lvb64url_encode_armv7_neon_59
+.Lvb64url_encode_armv7_neon_58:
+    cmp r2, #2
+    bne .Lvb64url_encode_armv7_neon_86
+    vmov.i8 d2, #0
+    vld2.8 {d0[0], d1[0]}, [r1]!
+    vshr.u8 d3, d0, #2
+    vshl.i8 d4, d0, #4
+    vshr.u8 d5, d1, #4
+    vorr d4, d4, d5
+    vand d4, d4, d7
+    vshl.i8 d5, d1, #2
+    vshr.u8 d6, d2, #6
+    vorr d5, d5, d6
+    vand d5, d5, d7
+    vand d6, d2, d7
+    vtbl.8 d24, {d16, d17, d18, d19}, d3
+    vsub.i8 d29, d3, d28
+    vtbx.8 d24, {d20, d21, d22, d23}, d29
+    vtbl.8 d25, {d16, d17, d18, d19}, d4
+    vsub.i8 d29, d4, d28
+    vtbx.8 d25, {d20, d21, d22, d23}, d29
+    vtbl.8 d26, {d16, d17, d18, d19}, d5
+    vsub.i8 d29, d5, d28
+    vtbx.8 d26, {d20, d21, d22, d23}, d29
+    vtbl.8 d27, {d16, d17, d18, d19}, d6
+    vsub.i8 d29, d6, d28
+    vtbx.8 d27, {d20, d21, d22, d23}, d29
+    vst3.8 {d24[0], d25[0], d26[0]}, [r0]!
+    b .Lvb64url_encode_armv7_neon_87
+.Lvb64url_encode_armv7_neon_86:
+.Lvb64url_encode_armv7_neon_87:
+.Lvb64url_encode_armv7_neon_59:
+    sub r0, r0, r3
+    bx lr
+.p2align 3
+.Lvb64url_encode_armv7_neon_1:
+.byte 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48
+.byte 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x50
+.byte 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58
+.byte 0x59, 0x5a, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66
+.byte 0x67, 0x68, 0x69, 0x6a, 0x6b, 0x6c, 0x6d, 0x6e
+.byte 0x6f, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76
+.byte 0x77, 0x78, 0x79, 0x7a, 0x30, 0x31, 0x32, 0x33
+.byte 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x2d, 0x5f
+.size SYM(vb64url_encode_armv7_neon), .-SYM(vb64url_encode_armv7_neon)
+
+.text
+.p2align 4
+.globl SYM(vb64url_decode_armv7_neon)
+.type SYM(vb64url_decode_armv7_neon), %function
+SYM(vb64url_decode_armv7_neon):
+    add r3, r0, #0
+    vmov.i8 d30, #0
+    vmov.i8 d16, #0
+    vmov.i8 d17, #0
+    vldr d16, .Lvb64url_decode_armv7_neon_4+0
+    vldr d17, .Lvb64url_decode_armv7_neon_4+8
+    vldr d18, .Lvb64url_decode_armv7_neon_4+16
+    vldr d19, .Lvb64url_decode_armv7_neon_4+24
+    vldr d20, .Lvb64url_decode_armv7_neon_4+32
+    vldr d21, .Lvb64url_decode_armv7_neon_4+40
+    vldr d22, .Lvb64url_decode_armv7_neon_4+48
+    vldr d23, .Lvb64url_decode_armv7_neon_4+56
+    vldr d24, .Lvb64url_decode_armv7_neon_4+64
+    vldr d25, .Lvb64url_decode_armv7_neon_4+72
+    vldr d26, .Lvb64url_decode_armv7_neon_4+80
+    vldr d27, .Lvb64url_decode_armv7_neon_4+88
+    vmov.i8 d28, #43
+    vmov.i8 d29, #32
+    b .Lvb64url_decode_armv7_neon_8
+.p2align 4
+.Lvb64url_decode_armv7_neon_7:
+    vld4.8 {d0, d1, d2, d3}, [r1]!
+    vsub.i8 d31, d0, d28
+    vmov.i8 d4, #255
+    vtbx.8 d4, {d16, d17, d18, d19}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d4, {d20, d21, d22, d23}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d4, {d24, d25, d26, d27}, d31
+    vorr d30, d30, d4
+    vsub.i8 d31, d1, d28
+    vmov.i8 d5, #255
+    vtbx.8 d5, {d16, d17, d18, d19}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d5, {d20, d21, d22, d23}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d5, {d24, d25, d26, d27}, d31
+    vorr d30, d30, d5
+    vsub.i8 d31, d2, d28
+    vmov.i8 d6, #255
+    vtbx.8 d6, {d16, d17, d18, d19}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d6, {d20, d21, d22, d23}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d6, {d24, d25, d26, d27}, d31
+    vorr d30, d30, d6
+    vsub.i8 d31, d3, d28
+    vmov.i8 d7, #255
+    vtbx.8 d7, {d16, d17, d18, d19}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d7, {d20, d21, d22, d23}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d7, {d24, d25, d26, d27}, d31
+    vorr d30, d30, d7
+    vshr.u8 d31, d5, #4
+    vshl.i8 d4, d4, #2
+    vorr d4, d4, d31
+    vshr.u8 d31, d6, #2
+    vshl.i8 d5, d5, #4
+    vorr d5, d5, d31
+    vshl.i8 d6, d6, #6
+    vorr d6, d6, d7
+    vst3.8 {d4, d5, d6}, [r0]!
+    sub r2, r2, #32
+.Lvb64url_decode_armv7_neon_8:
+    cmp r2, #32
+    bhs .Lvb64url_decode_armv7_neon_7
+    vmov.i8 d0, #65
+    vmov.i8 d1, #65
+    vmov.i8 d2, #65
+    vmov.i8 d3, #65
+    b .Lvb64url_decode_armv7_neon_57
+.p2align 4
+.Lvb64url_decode_armv7_neon_56:
+    vld4.8 {d0[0], d1[0], d2[0], d3[0]}, [r1]!
+    vsub.i8 d31, d0, d28
+    vmov.i8 d4, #255
+    vtbx.8 d4, {d16, d17, d18, d19}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d4, {d20, d21, d22, d23}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d4, {d24, d25, d26, d27}, d31
+    vorr d30, d30, d4
+    vsub.i8 d31, d1, d28
+    vmov.i8 d5, #255
+    vtbx.8 d5, {d16, d17, d18, d19}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d5, {d20, d21, d22, d23}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d5, {d24, d25, d26, d27}, d31
+    vorr d30, d30, d5
+    vsub.i8 d31, d2, d28
+    vmov.i8 d6, #255
+    vtbx.8 d6, {d16, d17, d18, d19}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d6, {d20, d21, d22, d23}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d6, {d24, d25, d26, d27}, d31
+    vorr d30, d30, d6
+    vsub.i8 d31, d3, d28
+    vmov.i8 d7, #255
+    vtbx.8 d7, {d16, d17, d18, d19}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d7, {d20, d21, d22, d23}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d7, {d24, d25, d26, d27}, d31
+    vorr d30, d30, d7
+    vshr.u8 d31, d5, #4
+    vshl.i8 d4, d4, #2
+    vorr d4, d4, d31
+    vshr.u8 d31, d6, #2
+    vshl.i8 d5, d5, #4
+    vorr d5, d5, d31
+    vshl.i8 d6, d6, #6
+    vorr d6, d6, d7
+    vst3.8 {d4[0], d5[0], d6[0]}, [r0]!
+    sub r2, r2, #4
+.Lvb64url_decode_armv7_neon_57:
+    cmp r2, #4
+    bhs .Lvb64url_decode_armv7_neon_56
+    cmp r2, #3
+    bne .Lvb64url_decode_armv7_neon_101
+    vmov.i8 d3, #65
+    vld3.8 {d0[0], d1[0], d2[0]}, [r1]!
+    vsub.i8 d31, d0, d28
+    vmov.i8 d4, #255
+    vtbx.8 d4, {d16, d17, d18, d19}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d4, {d20, d21, d22, d23}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d4, {d24, d25, d26, d27}, d31
+    vorr d30, d30, d4
+    vsub.i8 d31, d1, d28
+    vmov.i8 d5, #255
+    vtbx.8 d5, {d16, d17, d18, d19}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d5, {d20, d21, d22, d23}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d5, {d24, d25, d26, d27}, d31
+    vorr d30, d30, d5
+    vsub.i8 d31, d2, d28
+    vmov.i8 d6, #255
+    vtbx.8 d6, {d16, d17, d18, d19}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d6, {d20, d21, d22, d23}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d6, {d24, d25, d26, d27}, d31
+    vorr d30, d30, d6
+    vsub.i8 d31, d3, d28
+    vmov.i8 d7, #255
+    vtbx.8 d7, {d16, d17, d18, d19}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d7, {d20, d21, d22, d23}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d7, {d24, d25, d26, d27}, d31
+    vorr d30, d30, d7
+    vshr.u8 d31, d5, #4
+    vshl.i8 d4, d4, #2
+    vorr d4, d4, d31
+    vshr.u8 d31, d6, #2
+    vshl.i8 d5, d5, #4
+    vorr d5, d5, d31
+    vshl.i8 d6, d6, #6
+    vorr d6, d6, d7
+    vtst.8 d31, d6, d6
+    vorr d30, d30, d31
+    vst2.8 {d4[0], d5[0]}, [r0]!
+    b .Lvb64url_decode_armv7_neon_102
+.Lvb64url_decode_armv7_neon_101:
+    cmp r2, #2
+    bne .Lvb64url_decode_armv7_neon_148
+    vmov.i8 d2, #65
+    vmov.i8 d3, #65
+    vld2.8 {d0[0], d1[0]}, [r1]!
+    vsub.i8 d31, d0, d28
+    vmov.i8 d4, #255
+    vtbx.8 d4, {d16, d17, d18, d19}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d4, {d20, d21, d22, d23}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d4, {d24, d25, d26, d27}, d31
+    vorr d30, d30, d4
+    vsub.i8 d31, d1, d28
+    vmov.i8 d5, #255
+    vtbx.8 d5, {d16, d17, d18, d19}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d5, {d20, d21, d22, d23}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d5, {d24, d25, d26, d27}, d31
+    vorr d30, d30, d5
+    vsub.i8 d31, d2, d28
+    vmov.i8 d6, #255
+    vtbx.8 d6, {d16, d17, d18, d19}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d6, {d20, d21, d22, d23}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d6, {d24, d25, d26, d27}, d31
+    vorr d30, d30, d6
+    vsub.i8 d31, d3, d28
+    vmov.i8 d7, #255
+    vtbx.8 d7, {d16, d17, d18, d19}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d7, {d20, d21, d22, d23}, d31
+    vsub.i8 d31, d31, d29
+    vtbx.8 d7, {d24, d25, d26, d27}, d31
+    vorr d30, d30, d7
+    vshr.u8 d31, d5, #4
+    vshl.i8 d4, d4, #2
+    vorr d4, d4, d31
+    vshr.u8 d31, d6, #2
+    vshl.i8 d5, d5, #4
+    vorr d5, d5, d31
+    vshl.i8 d6, d6, #6
+    vorr d6, d6, d7
+    vtst.8 d31, d5, d5
+    vorr d30, d30, d31
+    vst1.8 {d4[0]}, [r0]!
+    b .Lvb64url_decode_armv7_neon_149
+.Lvb64url_decode_armv7_neon_148:
+    cmp r2, #1
+    bne .Lvb64url_decode_armv7_neon_196
+    vmov.i8 d30, #255
+    b .Lvb64url_decode_armv7_neon_197
+.Lvb64url_decode_armv7_neon_196:
+.Lvb64url_decode_armv7_neon_197:
+.Lvb64url_decode_armv7_neon_149:
+.Lvb64url_decode_armv7_neon_102:
+    vmov.i8 d16, #0
+    vmov.i8 d17, #0
+    vshr.u8 d31, d30, #7
+    vmov r1, r12, d31
+    orr r12, r12, r1
+    rsb r1, r12, #0
+    orr r1, r1, r12
+    asr r1, r1, #31
+    sub r0, r0, r3
+    vmov.s8 r12, d16[0]
+    add r0, r0, r12
+    vmov.s8 r12, d17[0]
+    add r0, r0, r12
+    orr r0, r0, r1
+    bx lr
+.p2align 3
+.Lvb64url_decode_armv7_neon_4:
+.byte 0xff, 0xff, 0x3e, 0xff, 0xff, 0x34, 0x35, 0x36
+.byte 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0xff
+.byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x0, 0x1
+.byte 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9
+.byte 0xa, 0xb, 0xc, 0xd, 0xe, 0xf, 0x10, 0x11
+.byte 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19
+.byte 0xff, 0xff, 0xff, 0xff, 0x3f, 0xff, 0x1a, 0x1b
+.byte 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23
+.byte 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2a, 0x2b
+.byte 0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x32, 0x33
+.byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+.byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+.size SYM(vb64url_decode_armv7_neon), .-SYM(vb64url_decode_armv7_neon)
+
 #if defined(__linux__) && defined(__ELF__)
 .section .note.GNU-stack,"",%progbits
 #endif

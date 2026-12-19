@@ -8,18 +8,28 @@ Properties of the specification itself:
 * `encode_decode`: decoding only accepts canonical input, so every byte string
   has exactly one accepted encoding (no malleability through padding, stray
   bits or non-alphabet characters).
+* `decodeRaw_encodeRaw`, `encodeRaw_decodeRaw`: the same without padding.
+
+Every statement holds for both alphabets.
 -/
+
+set_option linter.unusedSectionVars false
 
 namespace VB64
 
-theorem dec6_enc6 : ∀ v : BitVec 6, dec6 (enc6 v) = some v := by decide
+variable [A : Alphabet]
+
+/-- `decide` for a statement about either alphabet. -/
+macro "decide_alphabet" : tactic => `(tactic| (cases ‹Alphabet› <;> decide))
+
+theorem dec6_enc6 : ∀ v : BitVec 6, dec6 (enc6 v) = some v := by decide_alphabet
 
 theorem enc6_of_dec6 : ∀ c : Byte, ∀ v, dec6 c = some v → enc6 v = c := by
-  intro c; revert c; decide
+  decide_alphabet
 
-theorem dec6_pad : dec6 padChar = none := by decide
+theorem dec6_pad : dec6 padChar = none := by decide_alphabet
 
-theorem enc6_ne_pad : ∀ v : BitVec 6, enc6 v ≠ padChar := by decide
+theorem enc6_ne_pad : ∀ v : BitVec 6, enc6 v ≠ padChar := by decide_alphabet
 
 theorem bytesOf_group (a b c : Byte) :
     bytesOf (group a b c) = [a, b, c] := by
@@ -159,5 +169,76 @@ theorem encode_decode : ∀ ys xs : List Byte, decode ys = some xs → encode xs
 theorem decode_injective {ys ys' xs : List Byte}
     (h : decode ys = some xs) (h' : decode ys' = some xs) : ys = ys' := by
   rw [← encode_decode _ _ h, ← encode_decode _ _ h']
+
+/-! ## Without padding -/
+
+theorem decodeRaw_two (c0 c1 : Byte) : decodeRaw [c0, c1] = decodeLast c0 c1 padChar padChar := by
+  simp [decodeRaw, decodeLast]
+
+theorem decodeRaw_three (c0 c1 c2 : Byte) :
+    decodeRaw [c0, c1, c2] = if c2 = padChar then none else decodeLast c0 c1 c2 padChar := by
+  by_cases h : c2 = padChar
+  · subst h; cases h0 : dec6 c0 <;> cases h1 : dec6 c1 <;> simp [decodeRaw, dec6_pad, h0, h1]
+  · simp [decodeRaw, decodeLast, h]
+
+theorem encodeRaw_full : ∀ xs : List Byte, xs.length % 3 = 0 → encodeRaw xs = encode xs
+  | [], _ => rfl
+  | a :: b :: c :: r, h => by simp only [encodeRaw, encode]; rw [encodeRaw_full r (by simp at h; omega)]
+  | [_], h | [_, _], h => by simp at h
+
+theorem decodeRaw_encodeRaw : ∀ xs : List Byte, decodeRaw (encodeRaw xs) = some xs
+  | [] => rfl
+  | [a] => by
+      have := decode_encode [a]
+      simp only [encode, encodeGroup, List.take, List.cons_append, List.nil_append, decode] at this
+      simpa only [encodeRaw, encodeGroup, List.take, decodeRaw_two] using this
+  | [a, b] => by
+      have := decode_encode [a, b]
+      simp only [encode, encodeGroup, List.take, List.cons_append, List.nil_append, decode] at this
+      simpa only [encodeRaw, encodeGroup, List.take, decodeRaw_three, enc6_ne_pad, if_false] using this
+  | a :: b :: c :: r => by
+      have hq := decodeQuad_encodeGroup a b c
+      simp only [encodeRaw, encodeGroup, List.cons_append, List.nil_append, decodeRaw]
+      rw [hq, decodeRaw_encodeRaw r]; rfl
+
+theorem encodeRaw_decodeRaw : ∀ ys xs : List Byte, decodeRaw ys = some xs → encodeRaw xs = ys
+  | [], xs, h => by simp [decodeRaw] at h; subst h; rfl
+  | [_], _, h => by simp [decodeRaw] at h
+  | [c0, c1], xs, h => by
+      rw [decodeRaw_two] at h
+      have hl := encode_decodeLast h
+      match xs, hl with
+      | [a], hl => simp only [encode, encodeGroup, List.take, List.cons_append, List.nil_append, List.cons.injEq] at hl
+                   simp only [encodeRaw, encodeGroup, List.take]; rw [hl.1, hl.2.1]
+      | [a, b], hl => simp [encode, encodeGroup, enc6_ne_pad] at hl
+      | a :: b :: c :: r, hl => simp [encode, encodeGroup, enc6_ne_pad] at hl
+  | [c0, c1, c2], xs, h => by
+      rw [decodeRaw_three] at h
+      split at h
+      · cases h
+      · rename_i hc
+        have hl := encode_decodeLast h
+        match xs, hl with
+        | [a], hl => simp [encode, encodeGroup, Ne.symm hc] at hl
+        | [a, b], hl => simp only [encode, encodeGroup, List.take, List.cons_append, List.nil_append, List.cons.injEq] at hl
+                        simp only [encodeRaw, encodeGroup, List.take]; rw [hl.1, hl.2.1, hl.2.2.1]
+        | a :: b :: c :: r, hl => simp [encode, encodeGroup, enc6_ne_pad] at hl
+  | c0 :: c1 :: c2 :: c3 :: r, xs, h => by
+      simp only [decodeRaw, Option.bind_eq_bind, pure] at h
+      cases hq : decodeQuad c0 c1 c2 c3 with
+      | none => simp [hq] at h
+      | some q =>
+        cases hr : decodeRaw r with
+        | none => simp [hq, hr] at h
+        | some rs =>
+          simp only [hq, hr, Option.bind_some, Option.some.injEq] at h
+          subst h
+          obtain ⟨a, b, c, rfl, he⟩ := encodeGroup_of_decodeQuad hq
+          simp only [List.cons_append, List.nil_append, encodeRaw]
+          rw [he, encodeRaw_decodeRaw r rs hr]; rfl
+
+theorem decodeRaw_injective {ys ys' xs : List Byte}
+    (h : decodeRaw ys = some xs) (h' : decodeRaw ys' = some xs) : ys = ys' := by
+  rw [← encodeRaw_decodeRaw _ _ h, ← encodeRaw_decodeRaw _ _ h']
 
 end VB64

@@ -2,7 +2,11 @@ import VB64.SpecProofs
 
 /-! Block-structured facts about `encode`, used to connect kernels to the spec. -/
 
+set_option linter.unusedSectionVars false
+
 namespace VB64
+
+variable [A : Alphabet]
 
 @[simp] theorem encodeGroup_length (a b c : Byte) : (encodeGroup a b c).length = 4 := rfl
 
@@ -61,6 +65,55 @@ theorem eq_encode_of (xs out : List Byte) (m : Nat) (hx : xs.length = 3 * m)
   simp only [hp] at e1 e2
   rw [e1, e2]
 
+
+/-! ### With or without padding -/
+
+/-- The two encoders under one name, so that the kernels' proofs can cover both. -/
+def enc (pad : Bool) : List Byte → List Byte := if pad then encode else encodeRaw
+
+/-- Chars written for `n` bytes. -/
+def encCap (pad : Bool) (n : Nat) : Nat := if pad then (n + 2) / 3 * 4 else (4 * n + 2) / 3
+
+theorem enc_full (pad : Bool) (xs : List Byte) (h : xs.length % 3 = 0) : enc pad xs = encode xs := by
+  cases pad
+  · exact encodeRaw_full xs h
+  · rfl
+
+theorem encodeRaw_append : ∀ xs ys : List Byte, xs.length % 3 = 0 →
+    encodeRaw (xs ++ ys) = encode xs ++ encodeRaw ys
+  | [], ys, _ => by simp [encode]
+  | a :: b :: c :: r, ys, h => by
+      simp only [List.cons_append, encode, encodeRaw, List.append_assoc]
+      rw [encodeRaw_append r ys (by simp at h; omega)]
+  | [_], _, h | [_, _], _, h => by simp at h
+
+theorem enc_append (pad : Bool) (xs ys : List Byte) (h : xs.length % 3 = 0) :
+    enc pad (xs ++ ys) = encode xs ++ enc pad ys := by
+  cases pad
+  · exact encodeRaw_append xs ys h
+  · exact encode_append xs ys h
+
+theorem encodeRaw_length : ∀ xs : List Byte, (encodeRaw xs).length = (4 * xs.length + 2) / 3
+  | a :: b :: c :: r => by
+      simp only [encodeRaw, List.length_append, encodeGroup_length, encodeRaw_length r, List.length_cons]
+      omega
+  | [_, _] | [_] | [] => by simp [encodeRaw, encodeGroup]
+
+theorem enc_length (pad : Bool) (xs : List Byte) : (enc pad xs).length = encCap pad xs.length := by
+  cases pad
+  · exact encodeRaw_length xs
+  · exact encode_length xs
+
+theorem encCap_ge (pad : Bool) (n : Nat) : n / 3 * 4 ≤ encCap pad n := by
+  cases pad <;> simp only [encCap, if_true, if_false, Bool.false_eq_true] <;> omega
+
+theorem encCap_le (pad : Bool) (n : Nat) : encCap pad n ≤ (n + 2) / 3 * 4 := by
+  cases pad <;> simp only [encCap, if_true, if_false, Bool.false_eq_true] <;> omega
+
+/-- Splitting off whole groups. -/
+theorem encCap_add (pad : Bool) (j r : Nat) (h : j % 3 = 0) :
+    encCap pad (j + r) = j / 3 * 4 + encCap pad r := by
+  cases pad <;> simp only [encCap, if_true, if_false, Bool.false_eq_true] <;> omega
 
 /-! ## Decode -/
 
@@ -160,5 +213,49 @@ theorem eq_decodeBody_of (xs out : List Byte) (m : Nat) (hx : xs.length = 4 * m)
   have e2 := decodeBody_getElem xs (by omega) (p / 3) (p % 3) (by omega) (by omega)
   simp only [hp] at e1 e2
   rw [e1, e2]
+
+/-! ### Without padding -/
+
+/-- Bytes that `decodeRaw` can produce from `n` chars. -/
+def rawCap (n : Nat) : Nat := n / 4 * 3 + (n % 4 - 1)
+
+def dec (pad : Bool) : List Byte → Option (List Byte) := if pad then decode else decodeRaw
+
+/-- Destination bytes a decoder may write for `n` chars. With padding this
+    includes up to two bytes that the final quad then discards. -/
+def decCap (pad : Bool) (n : Nat) : Nat := if pad then n / 4 * 3 else rawCap n
+
+theorem decCap_ge (pad : Bool) (n : Nat) : n / 4 * 3 ≤ decCap pad n := by
+  cases pad <;> simp only [decCap, rawCap, if_true, if_false, Bool.false_eq_true] <;> omega
+
+theorem decodeRaw_split : ∀ body t : List Byte, body.length % 4 = 0 →
+    decodeRaw (body ++ t) = if body.all qok then (decodeRaw t).map (decodeBody body ++ ·) else none
+  | [], t, _ => by simp [decodeBody]
+  | d0 :: d1 :: d2 :: d3 :: r, t, h => by
+      simp only [List.cons_append, decodeRaw]
+      rw [decodeRaw_split r t (by simp at h; omega), decodeQuad_eq]
+      simp only [List.all_cons, decodeBody]
+      by_cases a : qok d0 = true <;> by_cases b : qok d1 = true <;> by_cases c : qok d2 = true <;>
+        by_cases d : qok d3 = true <;> by_cases e : r.all qok = true <;> simp [a, b, c, d, e]
+      rcases decodeRaw t with _ | l <;> simp
+  | [_], _, h | [_, _], _, h | [_, _, _], _, h => by simp at h
+
+/-- The one byte that two leftover chars carry. -/
+def two (c0 c1 : Byte) : List Byte := (quadBytes c0 c1 padChar padChar).take 1
+/-- The two bytes that three leftover chars carry. -/
+def three (c0 c1 c2 : Byte) : List Byte := (quadBytes c0 c1 c2 padChar).take 2
+
+theorem qval_pad : qval padChar = 0 := by simp [qval, dec6_pad]
+
+theorem decodeRaw_two_eq (c0 c1 : Byte) : decodeRaw [c0, c1] =
+    if qok c0 && qok c1 && decide ((qval c1).extractLsb' 0 4 = 0) then some (two c0 c1) else none := by
+  cases h0 : dec6 c0 <;> cases h1 : dec6 c1 <;>
+    simp [decodeRaw, two, quadBytes, qok, qval, dec6_pad, h0, h1]
+
+theorem decodeRaw_three_eq (c0 c1 c2 : Byte) : decodeRaw [c0, c1, c2] =
+    if qok c0 && qok c1 && qok c2 && decide ((qval c2).extractLsb' 0 2 = 0) then some (three c0 c1 c2)
+    else none := by
+  cases h0 : dec6 c0 <;> cases h1 : dec6 c1 <;> cases h2 : dec6 c2 <;>
+    simp [decodeRaw, three, quadBytes, qok, qval, dec6_pad, h0, h1, h2]
 
 end VB64

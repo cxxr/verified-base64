@@ -5,7 +5,11 @@ import Std.Tactic.BVDecide
 
 /-! # AArch64 encode: functional correctness -/
 
+set_option linter.unusedSectionVars false
+
 namespace VB64.Arm
+
+variable [A : Alphabet]
 open Instr
 
 /-! ## Lane lemmas -/
@@ -14,7 +18,7 @@ def alphaT (j : Nat) : V := tableReg alphabet j
 
 theorem tbl_alpha : ∀ b : Byte, b.toNat < 64 →
     tblLookup (alphaT 0) (alphaT 1) (alphaT 2) (alphaT 3) b 0 = enc6 (b.setWidth 6) := by
-  decide
+  decide_alphabet
 
 theorem enc_lane0 (x y z : Byte) :
     tblLookup (alphaT 0) (alphaT 1) (alphaT 2) (alphaT 3) (x >>> 2) 0 = (encodeGroup x y z).getD 0 0 := by
@@ -213,10 +217,10 @@ theorem x_block (r : Reg) {is : List Instr} (h : is.all (keepsX r) = true) (s : 
   isa.runBlock_preserves (fun s => s.x r) (keepsX r)
     (fun i hi s => step_x_frame i s r (by simpa [keepsX] using hi)) is h s
 
-/-- The tails write one final quad and leave x1, x2 alone. -/
-structure TailStep (c : Nat) (s s' : State) : Prop where
-  mem : s'.mem = s.mem.write (s.x 0) (VB64.encode (s.mem.read (s.x 1) c))
-  x0 : s'.x 0 = s.x 0 + BitVec.ofNat 64 ((c + 2) / 3 * 4)
+/-- The tails write one final group and leave x1, x2 alone. -/
+structure TailStep (pad : Bool) (c : Nat) (s s' : State) : Prop where
+  mem : s'.mem = s.mem.write (s.x 0) (enc pad (s.mem.read (s.x 1) c))
+  x0 : s'.x 0 = s.x 0 + BitVec.ofNat 64 (encCap pad c)
   frame : encFrame s' = encFrame s
 
 theorem padChar_eq : padChar = 61 := by decide
@@ -413,7 +417,7 @@ theorem tail2Load_v0 (s : State) :
   refine ⟨?_, ?_, ?_⟩ <;> bv_decide
 
 set_option maxRecDepth 100000 in
-theorem tail1_step (s : State) (hR : EncRegs s) : TailStep 1 s (isa.runBlock encTail1 s) := by
+theorem tail1_step (s : State) (hR : EncRegs s) : TailStep true 1 s (isa.runBlock encTail1 s) := by
   rw [encTail1_split, Isa.runBlock_append, Isa.runBlock_append, Isa.runBlock_append]
   obtain ⟨a0, a1, a2⟩ := tail1Load_v0 s
   have hm := mem_block (is := [ldrb 5 1 0, insw 0 5]) (by decide) s
@@ -434,14 +438,14 @@ theorem tail1_step (s : State) (hR : EncRegs s) : TailStep 1 s (isa.runBlock enc
   refine ⟨?_, ?_, ?_⟩
   · simp only [Isa.runBlock, isa, step, State.setX]
     rw [h8, hm'', hm', hm, h0'', h0', h0]
-    simp only [Mem.read, List.ofFn_succ, List.ofFn_zero, VB64.encode, padChar_eq]
+    simp only [Mem.read, List.ofFn_succ, List.ofFn_zero, enc, if_true, VB64.encode, padChar_eq]
     simp at g ⊢
     rw [← g]; rfl
-  · simp [Isa.runBlock, isa, step, State.setX, h0, h0', h0'']
+  · simp [Isa.runBlock, isa, step, State.setX, encCap, h0, h0', h0'']
   · rw [frame_block (is := [strw 8 0 0, addi 0 0 4]) (by decide) s3, fr'', fr', fr]
 
 set_option maxRecDepth 100000 in
-theorem tail2_step (s : State) (hR : EncRegs s) : TailStep 2 s (isa.runBlock encTail2 s) := by
+theorem tail2_step (s : State) (hR : EncRegs s) : TailStep true 2 s (isa.runBlock encTail2 s) := by
   rw [encTail2_split, Isa.runBlock_append, Isa.runBlock_append, Isa.runBlock_append]
   obtain ⟨a0, a1, a2⟩ := tail2Load_v0 s
   have hm := mem_block (is := [ldrb 5 1 0, ldrb 6 1 1, lsli 6 6 8, orr 5 5 6, insw 0 5]) (by decide) s
@@ -461,10 +465,85 @@ theorem tail2_step (s : State) (hR : EncRegs s) : TailStep 2 s (isa.runBlock enc
   refine ⟨?_, ?_, ?_⟩
   · simp only [Isa.runBlock, isa, step, State.setX]
     rw [h8, hm'', hm', hm, h0'', h0', h0]
-    simp only [Mem.read, List.ofFn_succ, List.ofFn_zero, VB64.encode, padChar_eq]
+    simp only [Mem.read, List.ofFn_succ, List.ofFn_zero, enc, if_true, VB64.encode, padChar_eq]
     simp at g ⊢
     rw [← g]; rfl
-  · simp [Isa.runBlock, isa, step, State.setX, h0, h0', h0'']
+  · simp [Isa.runBlock, isa, step, State.setX, encCap, h0, h0', h0'']
   · rw [frame_block (is := [strw 8 0 0, addi 0 0 4]) (by decide) s3, fr'', fr', fr]
+
+/-! ### Without padding -/
+
+theorem leBytes2 (a b c d : Byte) :
+    leBytes ((d ++ c ++ b ++ a).setWidth 64 : BitVec 64) 2 = [a, b] := by
+  simp only [leBytes, List.ofFn_succ, List.ofFn_zero, List.cons.injEq, and_true]
+  refine ⟨?_, ?_⟩ <;> bv_decide
+
+theorem leBytes_hi (a b c d : Byte) :
+    leBytes ((d ++ c ++ b ++ a).setWidth 64 >>> 16 : BitVec 64) 1 = [c] := by
+  simp only [leBytes, List.ofFn_succ, List.ofFn_zero, List.cons.injEq, and_true]
+  bv_decide
+
+def raw1Fin : List Instr := [umovw 8 6, strh 8 0 0, addi 0 0 2]
+def raw2Fin : List Instr := [umovw 8 6, strh 8 0 0, lsri 8 8 16, strb 8 0 2, addi 0 0 3]
+theorem encTail1Raw_split : encTail1Raw = [ldrb 5 1 0, insw 0 5] ++ encCore ++ raw1Fin := rfl
+theorem encTail2Raw_split :
+    encTail2Raw = [ldrb 5 1 0, ldrb 6 1 1, lsli 6 6 8, orr 5 5 6, insw 0 5] ++ encCore ++ raw2Fin := rfl
+
+set_option maxRecDepth 100000 in
+theorem raw1_step (s : State) (hR : EncRegs s) : TailStep false 1 s (isa.runBlock encTail1Raw s) := by
+  rw [encTail1Raw_split, Isa.runBlock_append, Isa.runBlock_append]
+  obtain ⟨a0, a1, a2⟩ := tail1Load_v0 s
+  have hm := mem_block (is := [ldrb 5 1 0, insw 0 5]) (by decide) s
+  have h0 := x_block 0 (is := [ldrb 5 1 0, insw 0 5]) (by decide) s
+  have fr := frame_block (is := [ldrb 5 1 0, insw 0 5]) (by decide) s
+  generalize isa.runBlock [ldrb 5 1 0, insw 0 5] s = s1 at a0 a1 a2 hm h0 fr
+  have g := core_g0 s1 (encRegs_of_frame fr hR) _ _ _ a0 a1 a2
+  have hm' := mem_block (is := encCore) (by decide) s1
+  have h0' := x_block 0 (is := encCore) (by decide) s1
+  have fr' := frame_block (is := encCore) (by decide) s1
+  generalize isa.runBlock encCore s1 = s2 at g hm' h0' fr'
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [raw1Fin, Isa.runBlock, isa, step, State.setX]
+    simp only [ite_true, show (0 : Reg) ≠ 8 by decide, ite_false, BitVec.add_zero]
+    rw [leBytes2, hm', hm, h0', h0]
+    simp only [Mem.read, List.ofFn_succ, List.ofFn_zero, enc, Bool.false_eq_true, if_false, VB64.encodeRaw]
+    simp at g ⊢
+    rw [← g]; rfl
+  · simp [raw1Fin, Isa.runBlock, isa, step, State.setX, encCap, h0, h0']
+  · rw [frame_block (is := raw1Fin) (by decide) s2, fr', fr]
+
+set_option maxRecDepth 100000 in
+theorem raw2_step (s : State) (hR : EncRegs s) : TailStep false 2 s (isa.runBlock encTail2Raw s) := by
+  rw [encTail2Raw_split, Isa.runBlock_append, Isa.runBlock_append]
+  obtain ⟨a0, a1, a2⟩ := tail2Load_v0 s
+  have hm := mem_block (is := [ldrb 5 1 0, ldrb 6 1 1, lsli 6 6 8, orr 5 5 6, insw 0 5]) (by decide) s
+  have h0 := x_block 0 (is := [ldrb 5 1 0, ldrb 6 1 1, lsli 6 6 8, orr 5 5 6, insw 0 5]) (by decide) s
+  have fr := frame_block (is := [ldrb 5 1 0, ldrb 6 1 1, lsli 6 6 8, orr 5 5 6, insw 0 5]) (by decide) s
+  generalize isa.runBlock [ldrb 5 1 0, ldrb 6 1 1, lsli 6 6 8, orr 5 5 6, insw 0 5] s = s1 at a0 a1 a2 hm h0 fr
+  have g := core_g0 s1 (encRegs_of_frame fr hR) _ _ _ a0 a1 a2
+  have hm' := mem_block (is := encCore) (by decide) s1
+  have h0' := x_block 0 (is := encCore) (by decide) s1
+  have fr' := frame_block (is := encCore) (by decide) s1
+  generalize isa.runBlock encCore s1 = s2 at g hm' h0' fr'
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [raw2Fin, Isa.runBlock, isa, step, State.setX]
+    simp only [ite_true, show (0 : Reg) ≠ 8 by decide, ite_false, BitVec.add_zero]
+    rw [leBytes2, leBytes_hi, hm', hm, h0', h0]
+    have w := Mem.write_append s.mem (s.x 0) [s2.v 6 0, s2.v 6 1] [s2.v 6 2] (by simp)
+    simp only [List.length_cons, List.length_nil, Nat.zero_add, Nat.reduceAdd] at w
+    rw [w]
+    simp only [Mem.read, List.ofFn_succ, List.ofFn_zero, enc, Bool.false_eq_true, if_false, VB64.encodeRaw]
+    simp at g ⊢
+    rw [← g]; rfl
+  · simp [raw2Fin, Isa.runBlock, isa, step, State.setX, encCap, h0, h0']
+  · rw [frame_block (is := raw2Fin) (by decide) s2, fr', fr]
+
+theorem tail_step (pad : Bool) (r : Nat) (hr : r = 1 ∨ r = 2) (s : State) (hR : EncRegs s) :
+    TailStep pad r s (isa.runBlock (encTail pad r) s) := by
+  rcases hr with rfl | rfl <;> cases pad
+  · exact raw1_step s hR
+  · exact tail1_step s hR
+  · exact raw2_step s hR
+  · exact tail2_step s hR
 
 end VB64.Arm

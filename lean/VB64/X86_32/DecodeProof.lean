@@ -10,15 +10,18 @@ set_option linter.unusedSimpArgs false
 namespace VB64.X86_32
 open Instr
 
+variable [A : Alphabet]
+
 def rng (w : BitVec 32) (lo hi base : Nat) : BitVec 32 :=
   let m := ~~~(((BitVec.ofNat 32 (hi - lo) - (w - BitVec.ofNat 32 lo)) ||| (w - BitVec.ofNat 32 lo)).sshiftRight 31)
   (((w - BitVec.ofNat 32 lo) + BitVec.ofNat 32 base) &&& m) ||| (m &&& 0x80000000)
 
 def clsW (w : BitVec 32) : BitVec 32 :=
-  rng w 65 90 0 ||| rng w 97 122 26 ||| rng w 48 57 52 ||| rng w 43 43 62 ||| rng w 47 47 63
+  rng w 65 90 0 ||| rng w 97 122 26 ||| rng w 48 57 52 ||| rng w char62 char62 62 |||
+    rng w char63 char63 63
 
 theorem clsW_eq : ∀ c : Byte, clsW (c.zeroExtend 32) =
-    if qok c then (qval c).setWidth 32 ||| 0x80000000 else 0 := by decide
+    if qok c then (qval c).setWidth 32 ||| 0x80000000 else 0 := by decide_alphabet
 
 abbrev dchr (s : State) (k : Nat) : Byte := s.mem (s.r esi + BitVec.ofNat 32 k)
 
@@ -39,7 +42,9 @@ theorem rngBlk_mem (k lo hi base : Nat) (s : State) : (isa.runBlock (rngBlk k lo
   mem_block (by simp [rngBlk, noStore]) s
 
 theorem decCharA_split (k : Nat) : decCharA k = [shli eax 6] ++ rngBlk k 65 90 0 ++
-    rngBlk k 97 122 26 ++ rngBlk k 48 57 52 ++ rngBlk k 43 43 62 ++ rngBlk k 47 47 63 := rfl
+    rngBlk k 97 122 26 ++ rngBlk k 48 57 52 ++ rngBlk k char62 char62 62 ++
+    rngBlk k char63 char63 63 := by
+  simp [decCharA, runs, List.append_assoc]
 
 def cw (c : Byte) : BitVec 32 := clsW (c.zeroExtend 32)
 def dstep (a w : BitVec 32) : BitVec 32 := (a <<< 6) ||| w
@@ -133,13 +138,13 @@ theorem decQuad_split : decQuad = [xor eax eax] ++ decChar 0 ++ decChar 1 ++ dec
 set_option maxRecDepth 100000 in
 theorem decQuad_r (s : State) (r : Reg) (hr : r ∉ [eax, ecx, ebx, edx]) :
     (isa.runBlock decQuad s).r r = s.r r :=
-  r_block _ (by decide) s r hr
+  r_block _ (by decide_alphabet) s r hr
 set_option maxRecDepth 100000 in
 theorem decQuad_x (s : State) : (isa.runBlock decQuad s).x = s.x :=
-  x_block_all (by decide) s
+  x_block_all (by decide_alphabet) s
 set_option maxRecDepth 100000 in
 theorem decQuad_mem (s : State) : (isa.runBlock decQuad s).mem = s.mem :=
-  mem_block (by decide) s
+  mem_block (by decide_alphabet) s
 
 theorem decQuad_regs (s : State) :
     let a0 := dstep 0 (cw (dchr s 0))

@@ -10,20 +10,23 @@ set_option linter.unusedSimpArgs false
 namespace VB64.X86
 open Instr
 
+variable [A : Alphabet]
+
 /-- Caller obligations: buffers do not wrap and the output (of capacity
-    `n / 4 * 3`) does not overlap the input. -/
-structure DecPre (s : State) : Prop where
+    `decCap pad n`) does not overlap the input. -/
+structure DecPre (pad : Bool) (s : State) : Prop where
   src : (s.r rsi).toNat + (s.r rdx).toNat < 2 ^ 64
-  dst : (s.r rdi).toNat + (s.r rdx).toNat / 4 * 3 < 2 ^ 64
-  disj : (s.r rdi).toNat + (s.r rdx).toNat / 4 * 3 ≤ (s.r rsi).toNat ∨
+  dst : (s.r rdi).toNat + decCap pad (s.r rdx).toNat < 2 ^ 64
+  disj : (s.r rdi).toNat + decCap pad (s.r rdx).toNat ≤ (s.r rsi).toNat ∨
          (s.r rsi).toNat + (s.r rdx).toNat ≤ (s.r rdi).toNat
 
 abbrev dinp (s₀ : State) : List Byte := s₀.mem.read (s₀.r rsi) (s₀.r rdx).toNat
 
-structure DecInv (s₀ : State) (j : Nat) (W : List Byte) (s : State) : Prop where
+/-- `j` chars are done. The loops leave at least `r` for the final group. -/
+structure DecInv (r : Nat) (s₀ : State) (j : Nat) (W : List Byte) (s : State) : Prop where
   mod4 : j % 4 = 0
-  le : j + 4 ≤ (s₀.r rdx).toNat
-  n4 : (s₀.r rdx).toNat % 4 = 0
+  le : j + r ≤ (s₀.r rdx).toNat
+  n4 : r ≠ 0 → (s₀.r rdx).toNat % 4 = 0
   di : s.r rdi = s₀.r rdi + BitVec.ofNat 64 (j / 4 * 3)
   si : s.r rsi = s₀.r rsi + BitVec.ofNat 64 j
   dx : s.r rdx = BitVec.ofNat 64 ((s₀.r rdx).toNat - j)
@@ -33,21 +36,21 @@ structure DecInv (s₀ : State) (j : Nat) (W : List Byte) (s : State) : Prop whe
   wok : ((dinp s₀).take j).all qok = true → W = VB64.decodeBody ((dinp s₀).take j)
   err : errOf s ↔ ((dinp s₀).take j).all qok = false
 
-theorem dec_read {s₀ s : State} {j c : Nat} {W : List Byte} (hp : DecPre s₀) (hI : DecInv s₀ j W s)
+theorem dec_read {s₀ s : State} {j c : Nat} {W : List Byte} {pad : Bool} {r : Nat} (hp : DecPre pad s₀) (hI : DecInv r s₀ j W s)
     (hc : j + c ≤ (s₀.r rdx).toNat) :
     s.mem.read (s.r rsi) c = ((dinp s₀).drop j).take c := by
   rw [hI.mem, hI.si, Mem.read_write_disjoint, Mem.read_sub _ _ _ _ _ hc]
   · rw [toNat_add_of_lt (by have := hp.src; omega)]; have := hp.src; omega
-  · have := hp.dst; rw [hI.wlen]; have := hI.mod4; omega
+  · have := hp.dst; have := decCap_ge pad (s₀.r rdx).toNat; rw [hI.wlen]; have := hI.mod4; omega
   · rw [toNat_add_of_lt (by have := hp.src; omega), hI.wlen]
-    have := hp.disj; have := hI.mod4; omega
+    have := hp.disj; have := decCap_ge pad (s₀.r rdx).toNat; have := hI.mod4; omega
 
 theorem read4 (s : State) : s.mem.read (s.r rsi) 4 = [dchr s 0, dchr s 1, dchr s 2, dchr s 3] := by
   simp [Mem.read, List.ofFn_succ, dchr]
 
-theorem scalar_advance {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s₀) (hI : DecInv s₀ j W s)
-    (hc : j + 4 + 4 ≤ (s₀.r rdx).toNat) (hS : DStep s s') :
-    DecInv s₀ (j + 4) (W ++ quadBytes (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3)) s' := by
+theorem scalar_advance {s₀ s s' : State} {j : Nat} {W : List Byte} {pad : Bool} {r : Nat} (hp : DecPre pad s₀) (hI : DecInv r s₀ j W s)
+    (hc : j + 4 + r ≤ (s₀.r rdx).toNat) (hS : DStep s s') :
+    DecInv r s₀ (j + 4) (W ++ quadBytes (dchr s 0) (dchr s 1) (dchr s 2) (dchr s 3)) s' := by
   have hn := (s₀.r rdx).isLt
   have hrd := dec_read hp hI (c := 4) (by omega)
   rw [read4] at hrd
@@ -60,7 +63,7 @@ theorem scalar_advance {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPr
   · rw [hS.d8, hI.d8]
   · rw [List.length_append, hI.wlen, quadBytes_length]; have := hI.mod4; omega
   · rw [hS.mem, hI.di, hI.mem, ← hI.wlen, Mem.write_append]
-    simp [hI.wlen]; have := hp.dst; have := hI.mod4; omega
+    simp [hI.wlen]; have := hp.dst; have := decCap_ge pad (s₀.r rdx).toNat; have := hI.mod4; omega
   · intro hall
     rw [VB64.all_take_add, Bool.and_eq_true] at hall
     rw [take_add_chunk, decodeBody_append _ _ (by simp; have := hI.mod4; omega), ← hI.wok hall.1, ← hrd]
@@ -68,9 +71,9 @@ theorem scalar_advance {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPr
   · rw [VB64.all_take_add, ← hrd, Bool.and_eq_false_iff, ← hI.err, hS.err]
     simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_assoc]
 
-theorem sse_advance {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s₀) (hI : DecInv s₀ j W s)
-    (hc : j + 16 + 4 ≤ (s₀.r rdx).toNat) (hS : DSseStep s s') :
-    ∃ W', DecInv s₀ (j + 16) W' s' := by
+theorem sse_advance {s₀ s s' : State} {j : Nat} {W : List Byte} {pad : Bool} {r : Nat} (hp : DecPre pad s₀) (hI : DecInv r s₀ j W s)
+    (hc : j + 16 + r ≤ (s₀.r rdx).toNat) (hS : DSseStep s s') :
+    ∃ W', DecInv r s₀ (j + 16) W' s' := by
   have hn := (s₀.r rdx).isLt
   have hrd := dec_read hp hI (c := 16) (by omega)
   obtain ⟨out, hlen, hm, hok⟩ := hS.mem
@@ -83,7 +86,7 @@ theorem sse_advance {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s
   · rw [hS.d8, hI.d8]
   · rw [List.length_append, hI.wlen, hlen]; have := hI.mod4; omega
   · rw [hm, hI.di, hI.mem, ← hI.wlen, Mem.write_append]
-    rw [hlen, hI.wlen]; have := hp.dst; have := hI.mod4; omega
+    rw [hlen, hI.wlen]; have := hp.dst; have := decCap_ge pad (s₀.r rdx).toNat; have := hI.mod4; omega
   · intro hall
     rw [VB64.all_take_add, Bool.and_eq_true] at hall
     rw [take_add_chunk, decodeBody_append _ _ (by simp; have := hI.mod4; omega), ← hI.wok hall.1,
@@ -92,16 +95,17 @@ theorem sse_advance {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s
 
 /-! ## Finishing -/
 
-def FinalPre (s₀ s : State) : Prop :=
-  ∃ W : List Byte, W.length ≤ (s₀.r rdx).toNat / 4 * 3 ∧ s.mem = s₀.mem.write (s₀.r rdi) W ∧
+def FinalPre (pad : Bool) (s₀ s : State) : Prop :=
+  ∃ W : List Byte, W.length ≤ decCap pad (s₀.r rdx).toNat ∧ s.mem = s₀.mem.write (s₀.r rdi) W ∧
     s.r r8 = s₀.r rdi ∧
-    match VB64.decode (dinp s₀) with
+    match dec pad (dinp s₀) with
     | some out => out <+: W ∧ ¬errOf s ∧ s.r rdi - s.r r8 - s.r r9 = BitVec.ofNat 64 out.length
     | none => errOf s
 
-theorem last_finish {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s₀) (hI : DecInv s₀ j W s)
-    (hj : j + 4 = (s₀.r rdx).toNat) (hL : DLastStep s s') : FinalPre s₀ s' := by
+theorem last_finish {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre true s₀) (hI : DecInv 4 s₀ j W s)
+    (hj : j + 4 = (s₀.r rdx).toNat) (hL : DLastStep s s') : FinalPre true s₀ s' := by
   have hn := (s₀.r rdx).isLt
+  have hcap : decCap true (s₀.r rdx).toNat = (s₀.r rdx).toNat / 4 * 3 := rfl
   have hrd := dec_read hp hI (c := 4) (by omega)
   rw [read4] at hrd
   have hsplit : dinp s₀ = (dinp s₀).take j ++ [dchr s 0, dchr s 1, dchr s 2, dchr s 3] := by
@@ -116,7 +120,7 @@ theorem last_finish {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s
   · rw [hL.mem, hI.di, hI.mem, ← hI.wlen, Mem.write_append]
     simp [VB64.lastBytes, hI.wlen]; have := hp.dst; have := hI.mod4; omega
   · rw [hL.d8, hI.d8]
-  · rw [hdec]
+  · rw [show dec true (dinp s₀) = VB64.decode (dinp s₀) from rfl, hdec]
     cases hall : ((dinp s₀).take j).all qok
     · simp only [if_false, Bool.false_eq_true]
       exact hL.err.mpr (Or.inl (hI.err.mpr hall))
@@ -218,10 +222,10 @@ theorem errmask0 (x : BitVec 64) : ((0 - x) ||| x).sshiftRight 63 = if x = 0 the
   · subst h; decide
   · rw [if_neg h]; bv_decide
 
-theorem final_ok {s₀ s : State} (h : FinalPre s₀ s) :
-    ∃ W : List Byte, W.length ≤ (s₀.r rdx).toNat / 4 * 3 ∧
+theorem final_ok {pad : Bool} {s₀ s : State} (h : FinalPre pad s₀ s) :
+    ∃ W : List Byte, W.length ≤ decCap pad (s₀.r rdx).toNat ∧
       (isa.runBlock decodeFinal s).mem = s₀.mem.write (s₀.r rdi) W ∧
-      match VB64.decode (dinp s₀) with
+      match dec pad (dinp s₀) with
       | some out => out <+: W ∧ (isa.runBlock decodeFinal s).r rax = BitVec.ofNat 64 out.length
       | none => (isa.runBlock decodeFinal s).r rax = BitVec.allOnes 64 := by
   obtain ⟨W, hl, hm, h8, hd⟩ := h
@@ -232,7 +236,7 @@ theorem final_ok {s₀ s : State} (h : FinalPre s₀ s) :
     · rintro h ⟨i, hi⟩; exact hi (h i)
     · intro h i; exact Classical.byContradiction fun hi => h ⟨i, hi⟩
   revert hd
-  cases VB64.decode (dinp s₀) with
+  cases dec pad (dinp s₀) with
   | none =>
     intro he
     rw [final_rax, errmask0, if_neg (fun z => (key.mp z) he)]
@@ -245,12 +249,12 @@ theorem final_ok {s₀ s : State} (h : FinalPre s₀ s) :
 
 /-! ## The whole functions -/
 
-theorem dec_scalar_part {s₀ : State} (hp : DecPre s₀) (s : State) (h : ∃ j W, DecInv s₀ j W s) :
-    isa.Terminates decScalarPart s (FinalPre s₀) := by
+theorem dec_scalar_part {s₀ : State} (hp : DecPre true s₀) (s : State) (h : ∃ j W, DecInv 4 s₀ j W s) :
+    isa.Terminates decScalarPart s (FinalPre true s₀) := by
   have hn := (s₀.r rdx).isLt
   obtain ⟨j, W, hI⟩ := h
-  apply Isa.seq_rule (fun s => ∃ j W, DecInv s₀ j W s ∧ (s₀.r rdx).toNat - j < 8)
-  · refine (Isa.while_rule (M := isa) (fun k s => ∃ W, DecInv s₀ (j + 4 * k) W s) ((s₀.r rdx).toNat + 1) ?_ ?_ 0 s
+  apply Isa.seq_rule (fun s => ∃ j W, DecInv 4 s₀ j W s ∧ (s₀.r rdx).toNat - j < 8)
+  · refine (Isa.while_rule (M := isa) (fun k s => ∃ W, DecInv 4 s₀ (j + 4 * k) W s) ((s₀.r rdx).toNat + 1) ?_ ?_ 0 s
       ⟨W, by simpa using hI⟩).mono ?_
     · rintro k s ⟨W, hI⟩ ht
       rw [test_geu (by omega) (by omega) hI.dx] at ht; simp at ht; have := hI.le; omega
@@ -265,7 +269,7 @@ theorem dec_scalar_part {s₀ : State} (hp : DecPre s₀) (s : State) (h : ∃ j
       rw [test_geu (by omega) (by have := hk.le; omega) hk.dx] at ht; simp at ht; exact ht
   · rintro s ⟨j, W, hI, hlt⟩
     apply Isa.block_rule
-    have := hI.le; have := hI.mod4; have := hI.n4
+    have := hI.le; have := hI.mod4; have := hI.n4 (by decide)
     exact last_finish hp hI (by omega) (dlast_step s)
 
 theorem setup_facts (s₀ : State) :
@@ -279,9 +283,9 @@ theorem setup_facts (s₀ : State) :
 theorem not_errOf_zero {s : State} (h : s.x 6 = fun _ => 0) : ¬errOf s := by
   unfold errOf; rw [h]; simp
 
-theorem dec_init {s₀ s : State} (h4 : 4 ≤ (s₀.r rdx).toNat) (hn4 : (s₀.r rdx).toNat % 4 = 0) (e2 : s.r rdx = s₀.r rdx) (e7 : s.r rdi = s₀.r rdi)
+theorem dec_init {r : Nat} {s₀ s : State} (h4 : r ≤ (s₀.r rdx).toNat) (hn4 : r ≠ 0 → (s₀.r rdx).toNat % 4 = 0) (e2 : s.r rdx = s₀.r rdx) (e7 : s.r rdi = s₀.r rdi)
     (e6 : s.r rsi = s₀.r rsi) (e8 : s.r r8 = s₀.r rdi) (ex : s.x 6 = fun _ => 0) (em : s.mem = s₀.mem) :
-    DecInv s₀ 0 [] s := by
+    DecInv r s₀ 0 [] s := by
   refine ⟨rfl, by omega, hn4, ?_, ?_, ?_, e8, rfl, ?_, ?_, ?_⟩
   · rw [e7, show (0 / 4 * 3 : Nat) = 0 from rfl, add_ofNat_zero]
   · rw [e6, add_ofNat_zero]
@@ -290,16 +294,16 @@ theorem dec_init {s₀ s : State} (h4 : 4 ≤ (s₀.r rdx).toNat) (hn4 : (s₀.r
   · intro _; simp [VB64.decodeBody]
   · simp [not_errOf_zero ex]
 
-theorem decodeWith_correct (main : P) (s₀ : State) (hp : DecPre s₀)
-    (hmain : ∀ s, DecInv s₀ 0 [] s → isa.Terminates main s (FinalPre s₀)) :
+theorem decodeWith_correct (main : P) (s₀ : State) (hp : DecPre true s₀)
+    (hmain : ∀ s, DecInv 4 s₀ 0 [] s → isa.Terminates main s (FinalPre true s₀)) :
     isa.Terminates (decodeWith main) s₀ (fun s' =>
-      ∃ W : List Byte, W.length ≤ (s₀.r rdx).toNat / 4 * 3 ∧ s'.mem = s₀.mem.write (s₀.r rdi) W ∧
+      ∃ W : List Byte, W.length ≤ decCap true (s₀.r rdx).toNat ∧ s'.mem = s₀.mem.write (s₀.r rdi) W ∧
         match VB64.decode (s₀.mem.read (s₀.r rsi) (s₀.r rdx).toNat) with
         | some out => out <+: W ∧ s'.r rax = BitVec.ofNat 64 out.length
         | none => s'.r rax = BitVec.allOnes 64) := by
   have hn := (s₀.r rdx).isLt
   have hx2 : s₀.r rdx = BitVec.ofNat 64 (s₀.r rdx).toNat := by simp
-  apply Isa.seq_rule (FinalPre s₀) _ (fun s h => Isa.block_rule (final_ok h))
+  apply Isa.seq_rule (FinalPre true s₀) _ (fun s h => Isa.block_rule (final_ok h))
   obtain ⟨e2, e7, e6, e8, e9, ex, em⟩ := setup_facts s₀
   apply Isa.seq_rule (fun s => s = isa.runBlock decSetup s₀) (Isa.block_rule rfl)
   rintro s rfl
@@ -314,16 +318,16 @@ theorem decodeWith_correct (main : P) (s₀ : State) (hp : DecPre s₀)
       apply Isa.block_rule
       refine ⟨[], by simp, by simp [Isa.runBlock, em, Mem.write_nil], by simp [Isa.runBlock, e8], ?_⟩
       have hi : dinp s₀ = [] := by simp [dinp, Mem.read, hz]
-      rw [hi]; simp only [VB64.decode, show isa.runBlock [] s = s from rfl]
+      rw [hi]; simp only [dec, if_true, VB64.decode, show isa.runBlock [] s = s from rfl]
       refine ⟨List.prefix_refl _, not_errOf_zero ex, ?_⟩
       simp [e7, e8, e9]
     · intro hz
       rw [test_eqi (by omega) hn sx2] at hz; simp at hz
-      exact hmain s (dec_init (by omega) ha e2 e7 e6 e8 ex em)
+      exact hmain s (dec_init (by omega) (fun _ => ha) e2 e7 e6 e8 ex em)
   · intro ha
     rw [test_aligned4 hn sx2] at ha; simp at ha
     apply Isa.block_rule
-    have hnone : VB64.decode (dinp s₀) = none := decode_mod _ (by simpa using ha)
+    have hnone : dec true (dinp s₀) = none := decode_mod _ (by simpa using ha)
     have bm : (isa.runBlock decBad s).mem = s.mem := mem_block (by decide) s
     have br : ∀ r, r ∉ [rax] → (isa.runBlock decBad s).r r = s.r r := fun r hr => r_block _ (by decide) s r hr
     have b6 : (isa.runBlock decBad s).x 6 0 = 1 := by
@@ -333,12 +337,12 @@ theorem decodeWith_correct (main : P) (s₀ : State) (hp : DecPre s₀)
     exact ⟨0, by rw [b6]; decide⟩
 
 /-- Functional correctness of the scalar x86-64 decoder. Its final memory
-    differs only within the destination's capacity `n / 4 * 3`. On valid input it
+    differs only within the destination's capacity `decCap pad n`. On valid input it
     writes the spec's decoding at dst and returns its length. On invalid
     input (`VB64.decode` gives `none`) it returns all ones (-1). -/
-theorem decodeScalar_correct (s₀ : State) (hp : DecPre s₀) :
+theorem decodeScalar_correct (s₀ : State) (hp : DecPre true s₀) :
     isa.Terminates decodeScalar s₀ (fun s' =>
-      ∃ W : List Byte, W.length ≤ (s₀.r rdx).toNat / 4 * 3 ∧ s'.mem = s₀.mem.write (s₀.r rdi) W ∧
+      ∃ W : List Byte, W.length ≤ decCap true (s₀.r rdx).toNat ∧ s'.mem = s₀.mem.write (s₀.r rdi) W ∧
         match VB64.decode (s₀.mem.read (s₀.r rsi) (s₀.r rdx).toNat) with
         | some out => out <+: W ∧ s'.r rax = BitVec.ofNat 64 out.length
         | none => s'.r rax = BitVec.allOnes 64) :=
@@ -358,7 +362,7 @@ theorem decConsts_regs (s : State) : DRegs (isa.runBlock decConsts s) := by
   constructor <;> (simp only [decConsts]; vsimp) <;> simp (config := {decide := true})
 
 theorem decInv_frame {s₀ s s' : State} {j : Nat} {W : List Byte} (hr : ∀ r, s'.r r = s.r r)
-    (hm : s'.mem = s.mem) (h6 : s'.x 6 = s.x 6) (hI : DecInv s₀ j W s) : DecInv s₀ j W s' := by
+    (hm : s'.mem = s.mem) (h6 : s'.x 6 = s.x 6) {r : Nat} (hI : DecInv r s₀ j W s) : DecInv r s₀ j W s' := by
   refine ⟨hI.mod4, hI.le, hI.n4, ?_, ?_, ?_, ?_, hI.wlen, ?_, hI.wok, ?_⟩
   · rw [hr, hI.di]
   · rw [hr, hI.si]
@@ -367,12 +371,12 @@ theorem decInv_frame {s₀ s s' : State} {j : Nat} {W : List Byte} (hr : ∀ r, 
   · rw [hm, hI.mem]
   · rw [← hI.err]; unfold errOf; rw [h6]
 
-theorem dec_sse_part {s₀ : State} (hp : DecPre s₀) (s₁ : State) (h : ∃ j W, DecInv s₀ j W s₁ ∧ DRegs s₁) :
-    isa.Terminates (.seq (.while (.geu rdx 20) (.block decSseBody)) decScalarPart) s₁ (FinalPre s₀) := by
+theorem dec_sse_part {s₀ : State} (hp : DecPre true s₀) (s₁ : State) (h : ∃ j W, DecInv 4 s₀ j W s₁ ∧ DRegs s₁) :
+    isa.Terminates (.seq (.while (.geu rdx 20) (.block decSseBody)) decScalarPart) s₁ (FinalPre true s₀) := by
   have hn := (s₀.r rdx).isLt
   obtain ⟨j, W, h₁, hR₁⟩ := h
-  apply Isa.seq_rule (fun s => ∃ j W, DecInv s₀ j W s) _ (fun s h => dec_scalar_part hp s h)
-  refine (Isa.while_rule (M := isa) (fun k t => (∃ W, DecInv s₀ (j + 16 * k) W t) ∧ DRegs t) ((s₀.r rdx).toNat + 1)
+  apply Isa.seq_rule (fun s => ∃ j W, DecInv 4 s₀ j W s) _ (fun s h => dec_scalar_part hp s h)
+  refine (Isa.while_rule (M := isa) (fun k t => (∃ W, DecInv 4 s₀ (j + 16 * k) W t) ∧ DRegs t) ((s₀.r rdx).toNat + 1)
     ?_ ?_ 0 s₁ ⟨⟨W, by simpa using h₁⟩, hR₁⟩).mono ?_
   · rintro k s ⟨⟨W, hI⟩, -⟩ ht
     rw [test_geu (by omega) (by omega) hI.dx] at ht; simp at ht; have := hI.le; omega
@@ -387,18 +391,18 @@ theorem dec_sse_part {s₀ : State} (hp : DecPre s₀) (s₁ : State) (h : ∃ j
 
 /-- Functional correctness of the SSSE3 x86-64 decoder, with the same
     guarantees as `decodeScalar_correct`. -/
-theorem decodeSsse3_correct (s₀ : State) (hp : DecPre s₀) :
+theorem decodeSsse3_correct (s₀ : State) (hp : DecPre true s₀) :
     isa.Terminates decodeSsse3 s₀ (fun s' =>
-      ∃ W : List Byte, W.length ≤ (s₀.r rdx).toNat / 4 * 3 ∧ s'.mem = s₀.mem.write (s₀.r rdi) W ∧
+      ∃ W : List Byte, W.length ≤ decCap true (s₀.r rdx).toNat ∧ s'.mem = s₀.mem.write (s₀.r rdi) W ∧
         match VB64.decode (s₀.mem.read (s₀.r rsi) (s₀.r rdx).toNat) with
         | some out => out <+: W ∧ s'.r rax = BitVec.ofNat 64 out.length
         | none => s'.r rax = BitVec.allOnes 64) := by
   apply decodeWith_correct _ s₀ hp
   intro s₁ h₁
-  apply Isa.seq_rule (fun t => DecInv s₀ 0 [] t ∧ DRegs t)
+  apply Isa.seq_rule (fun t => DecInv 4 s₀ 0 [] t ∧ DRegs t)
   · apply Isa.block_rule
-    refine ⟨decInv_frame (fun r => r_block [] (by decide) s₁ r (by simp)) (mem_block (by decide) s₁)
-      (x_block [7, 8, 9, 10, 11, 12, 13, 14] (by decide) s₁ 6 (by decide)) h₁, decConsts_regs s₁⟩
+    refine ⟨decInv_frame (fun r => r_block [] (by decide_alphabet) s₁ r (by simp)) (mem_block (by decide_alphabet) s₁)
+      (x_block [7, 8, 9, 10, 11, 12, 13, 14] (by decide_alphabet) s₁ 6 (by decide)) h₁, decConsts_regs s₁⟩
   rintro s₂ ⟨h₂, hR₂⟩
   exact dec_sse_part hp s₂ ⟨0, [], h₂, hR₂⟩
 

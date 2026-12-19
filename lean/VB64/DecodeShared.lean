@@ -15,6 +15,8 @@ set_option linter.unusedSimpArgs false
 
 namespace VB64
 
+variable [A : Alphabet]
+
 theorem pack0 (a b c d : BitVec 6) :
     ((a.setWidth 8 <<< 2) ||| (b.setWidth 8 >>> 4)) = (bytesOf (a ++ b ++ c ++ d)).getD 0 0 := by
   simp only [bytesOf, List.getD_cons_zero]; bv_decide

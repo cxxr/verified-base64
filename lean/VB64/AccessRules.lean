@@ -1,4 +1,5 @@
 import VB64.Access
+import VB64.SpecBlocks
 
 /-! The body invariant reserves the full remaining source and destination.
 The read credit of a vector iteration can exceed its consumption. The
@@ -7,8 +8,9 @@ difference remains available to the next iteration. -/
 namespace VB64.Access
 open Isa
 
-def encoded (n : Nat) := (n+2)/3*4
-def decoded (n : Nat) := n/4*3
+/-- Arithmetic about buffer capacities. -/
+macro "caps" : tactic => `(tactic|
+  (simp only [encCap, decCap, rawCap, ite_true, ite_false, Bool.false_eq_true]; omega))
 
 namespace Model
 
@@ -88,41 +90,63 @@ theorem tail (rd wr spare : Nat) {P : M.State → Prop}
   obtain ⟨a, hsp, _⟩ := m.verify_sound ok s start
   exact ⟨a, hsp⟩
 
-theorem encTails (r1 r2 : Nat) {c1 c2 : M.Cond} {a d : List M.Instr}
+theorem encTails (pad : Bool) (r1 r2 : Nat) {c1 c2 : M.Cond} {a d : List M.Instr}
     (h1 : ∀ s, M.test c1 s = true → m.left s = 1)
     (h2 : ∀ s, M.test c2 s = true → m.left s = 2)
-    (ok1 : m.verify b.frame b.args true ⟨r1,0,0,b.frame⟩ ⟨1,4,0,b.frame⟩ a = true)
-    (ok2 : m.verify b.frame b.args true ⟨r2,0,0,b.frame⟩ ⟨2,4,0,b.frame⟩ d = true) :
-    m.Last b encoded 0 (.ite c1 (.block a) (.ite c2 (.block d) (.block []))) := by
+    (ok1 : m.verify b.frame b.args true ⟨r1,0,0,b.frame⟩ ⟨1,encCap pad 1,0,b.frame⟩ a = true)
+    (ok2 : m.verify b.frame b.args true ⟨r2,0,0,b.frame⟩ ⟨2,encCap pad 2,0,b.frame⟩ d = true) :
+    m.Last b (encCap pad) 0 (.ite c1 (.block a) (.ite c2 (.block d) (.block []))) := by
   apply Triple.branch
-  · refine m.tail (cap := encoded) (lo := 0) 1 4 r1 ?_ ok1
+  · refine m.tail (cap := encCap pad) (lo := 0) 1 (encCap pad 1) r1 ?_ ok1
     rintro s ⟨inv, ht⟩
-    exact ⟨inv, by rw [h1 s ht]; decide, by rw [h1 s ht]; decide⟩
+    exact ⟨inv, by rw [h1 s ht]; decide, by rw [h1 s ht]; exact Nat.le_refl _⟩
   · apply Triple.branch
-    · refine m.tail (cap := encoded) (lo := 0) 2 4 r2 ?_ ok2
+    · refine m.tail (cap := encCap pad) (lo := 0) 2 (encCap pad 2) r2 ?_ ok2
       rintro s ⟨⟨inv,_⟩, ht⟩
-      exact ⟨inv, by rw [h2 s ht]; decide, by rw [h2 s ht]; decide⟩
+      exact ⟨inv, by rw [h2 s ht]; decide, by rw [h2 s ht]; exact Nat.le_refl _⟩
     · apply Triple.block; exact fun _ h => ⟨trivial, h.1.1.1⟩
 
 theorem decTail (spare : Nat)
     (ok : m.verify b.frame b.args true ⟨spare,0,0,b.frame⟩ ⟨4,3,0,b.frame⟩ is = true) :
-    m.Last b decoded 4 (.block is) := by
-  refine m.tail (cap := decoded) (lo := 4) 4 3 spare ?_ ok
+    m.Last b (decCap true) 4 (.block is) := by
+  refine m.tail (cap := decCap true) (lo := 4) 4 3 spare ?_ ok
   intro s h
-  exact ⟨h, h.2.1, by have := h.2.1; unfold decoded; omega⟩
+  exact ⟨h, h.2.1, by have := h.2.1; caps⟩
 
 /-- A nonempty, aligned input has a whole final quad. Subsequent decode
 loops always reserve at least four bytes. -/
 theorem decGuard {c z : M.Cond} {p : Prog M.Instr M.Cond} {bad : List M.Instr}
     (hn : ∀ s, M.test c s = true → M.test z s = false → 4 ≤ m.left s)
-    (main : m.Last b decoded 4 p)
+    (main : m.Last b (decCap true) 4 p)
     (ok : m.verify b.frame b.args false ⟨0,0,0,b.frame⟩ ⟨0,0,0,b.frame⟩ bad = true) :
-    m.Last b decoded 0 (.ite c (.ite z (.block []) p) (.block bad)) := by
+    m.Last b (decCap true) 0 (.ite c (.ite z (.block []) p) (.block bad)) := by
   apply Triple.branch
   · apply Triple.branch
     · apply Triple.block; exact fun _ h => ⟨trivial, h.1.1.1⟩
     · apply Triple.pre main; exact fun s h => ⟨h.1.1.1, hn s h.1.2 h.2, h.1.1.2.2⟩
   · apply Triple.pre (m.stackOnly ok); exact fun _ h => h.1.1
+
+/-- Without padding the loops leave 0 to 3 chars. Three carry two bytes, two
+carry one, and a single char is an error that touches no memory. -/
+theorem decRawTails (r3 r2 : Nat) {c3 c2 c1 : M.Cond} {a3 a2 a1 : List M.Instr}
+    (h3 : ∀ s, M.test c3 s = true → m.left s = 3)
+    (h2 : ∀ s, M.test c2 s = true → m.left s = 2)
+    (ok3 : m.verify b.frame b.args true ⟨r3,0,0,b.frame⟩ ⟨3,2,0,b.frame⟩ a3 = true)
+    (ok2 : m.verify b.frame b.args true ⟨r2,0,0,b.frame⟩ ⟨2,1,0,b.frame⟩ a2 = true)
+    (ok1 : m.verify b.frame b.args false ⟨0,0,0,b.frame⟩ ⟨0,0,0,b.frame⟩ a1 = true) :
+    m.Last b (decCap false) 0
+      (.ite c3 (.block a3) (.ite c2 (.block a2) (.ite c1 (.block a1) (.block [])))) := by
+  apply Triple.branch
+  · refine m.tail (cap := decCap false) (lo := 0) 3 2 r3 ?_ ok3
+    rintro s ⟨inv, ht⟩
+    exact ⟨inv, by rw [h3 s ht]; decide, by rw [h3 s ht]; decide⟩
+  apply Triple.branch
+  · refine m.tail (cap := decCap false) (lo := 0) 2 1 r2 ?_ ok2
+    rintro s ⟨⟨inv, _⟩, ht⟩
+    exact ⟨inv, by rw [h2 s ht]; decide, by rw [h2 s ht]; decide⟩
+  apply Triple.branch
+  · apply Triple.pre (m.stackOnly ok1); exact fun _ h => h.1.1.1.1
+  · apply Triple.block; exact fun _ h => ⟨trivial, h.1.1.1.1⟩
 
 def buffers (s : M.State) (cap : Nat → Nat) : Bounds :=
   { input := ⟨(m.reg s m.src).toNat, m.left s⟩
@@ -138,4 +162,9 @@ theorem start (s : M.State) (cap : Nat → Nat)
    ⟨Nat.le_refl _,Nat.le_refl _,hs⟩, ⟨Nat.le_refl _,Nat.le_refl _,hd⟩, rfl⟩
 
 end Model
+
+/-- Run the block verifier for either alphabet. -/
+macro "verify" : tactic => `(tactic|
+  (dsimp only [Model.buffers]; cases ‹Alphabet› <;> decide +kernel))
+
 end VB64.Access

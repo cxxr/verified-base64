@@ -13,6 +13,7 @@
 #include <stdatomic.h>
 
 static size_t encode_impl(uint8_t *dst, const uint8_t *src, size_t n);
+static size_t url_encode_impl(uint8_t *dst, const uint8_t *src, size_t n);
 
 size_t vb64_encode_checked(uint8_t *dst, size_t capacity, const uint8_t *src, size_t n) {
   size_t need = vb64_encoded_len(n);
@@ -22,6 +23,16 @@ size_t vb64_encode_checked(uint8_t *dst, size_t capacity, const uint8_t *src, si
 
 size_t vb64_encode(uint8_t *dst, const uint8_t *src, size_t n) {
   return vb64_encode_checked(dst, SIZE_MAX, src, n);
+}
+
+size_t vb64url_encode_checked(uint8_t *dst, size_t capacity, const uint8_t *src, size_t n) {
+  size_t need = vb64url_encoded_len(n);
+  if (need == SIZE_MAX || need > capacity) return SIZE_MAX;
+  return url_encode_impl(dst, src, n);
+}
+
+size_t vb64url_encode(uint8_t *dst, const uint8_t *src, size_t n) {
+  return vb64url_encode_checked(dst, SIZE_MAX, src, n);
 }
 
 #if !defined(__arm__)
@@ -43,6 +54,10 @@ size_t vb64_encode_neon(uint8_t *, const uint8_t *, size_t);
 ptrdiff_t vb64_decode_neon(uint8_t *, const uint8_t *, size_t);
 size_t vb64_encode_neon_dit(uint8_t *, const uint8_t *, size_t);
 ptrdiff_t vb64_decode_neon_dit(uint8_t *, const uint8_t *, size_t);
+size_t vb64url_encode_neon(uint8_t *, const uint8_t *, size_t);
+ptrdiff_t vb64url_decode_neon(uint8_t *, const uint8_t *, size_t);
+size_t vb64url_encode_neon_dit(uint8_t *, const uint8_t *, size_t);
+ptrdiff_t vb64url_decode_neon_dit(uint8_t *, const uint8_t *, size_t);
 
 /* Use the DIT entry points when the OS reports FEAT_DIT. A probe failure
    selects plain NEON. */
@@ -71,6 +86,12 @@ static size_t encode_impl(uint8_t *dst, const uint8_t *src, size_t n) {
 ptrdiff_t vb64_decode(uint8_t *dst, const uint8_t *src, size_t n) {
   return pick() ? vb64_decode_neon_dit(dst, src, n) : vb64_decode_neon(dst, src, n);
 }
+static size_t url_encode_impl(uint8_t *dst, const uint8_t *src, size_t n) {
+  return pick() ? vb64url_encode_neon_dit(dst, src, n) : vb64url_encode_neon(dst, src, n);
+}
+ptrdiff_t vb64url_decode(uint8_t *dst, const uint8_t *src, size_t n) {
+  return pick() ? vb64url_decode_neon_dit(dst, src, n) : vb64url_decode_neon(dst, src, n);
+}
 const char *vb64_impl(void) { return pick() ? "aarch64-neon-dit" : "aarch64-neon"; }
 
 #elif defined(__x86_64__)
@@ -87,6 +108,12 @@ SYSV size_t vb64_encode_ssse3(uint8_t *, const uint8_t *, size_t);
 SYSV ptrdiff_t vb64_decode_ssse3(uint8_t *, const uint8_t *, size_t);
 SYSV size_t vb64_encode_x64(uint8_t *, const uint8_t *, size_t);
 SYSV ptrdiff_t vb64_decode_x64(uint8_t *, const uint8_t *, size_t);
+SYSV size_t vb64url_encode_avx2(uint8_t *, const uint8_t *, size_t);
+SYSV ptrdiff_t vb64url_decode_avx2(uint8_t *, const uint8_t *, size_t);
+SYSV size_t vb64url_encode_ssse3(uint8_t *, const uint8_t *, size_t);
+SYSV ptrdiff_t vb64url_decode_ssse3(uint8_t *, const uint8_t *, size_t);
+SYSV size_t vb64url_encode_x64(uint8_t *, const uint8_t *, size_t);
+SYSV ptrdiff_t vb64url_decode_x64(uint8_t *, const uint8_t *, size_t);
 
 enum { IMPL_SCALAR, IMPL_SSSE3, IMPL_AVX2 };
 
@@ -129,6 +156,20 @@ ptrdiff_t vb64_decode(uint8_t *dst, const uint8_t *src, size_t n) {
   default: return vb64_decode_x64(dst, src, n);
   }
 }
+static size_t url_encode_impl(uint8_t *dst, const uint8_t *src, size_t n) {
+  switch (pick()) {
+  case IMPL_AVX2: return vb64url_encode_avx2(dst, src, n);
+  case IMPL_SSSE3: return vb64url_encode_ssse3(dst, src, n);
+  default: return vb64url_encode_x64(dst, src, n);
+  }
+}
+ptrdiff_t vb64url_decode(uint8_t *dst, const uint8_t *src, size_t n) {
+  switch (pick()) {
+  case IMPL_AVX2: return vb64url_decode_avx2(dst, src, n);
+  case IMPL_SSSE3: return vb64url_decode_ssse3(dst, src, n);
+  default: return vb64url_decode_x64(dst, src, n);
+  }
+}
 const char *vb64_impl(void) {
   static const char *names[] = {"x86_64-scalar", "x86_64-ssse3", "x86_64-avx2"};
   return names[pick()];
@@ -137,9 +178,13 @@ const char *vb64_impl(void) {
 /* ARMv7-A: NEON is assumed present (build with -mfpu=neon). */
 size_t vb64_encode_armv7_neon(uint8_t *, const uint8_t *, size_t);
 ptrdiff_t vb64_decode_armv7_neon(uint8_t *, const uint8_t *, size_t);
+size_t vb64url_encode_armv7_neon(uint8_t *, const uint8_t *, size_t);
+ptrdiff_t vb64url_decode_armv7_neon(uint8_t *, const uint8_t *, size_t);
 
 static size_t encode_impl(uint8_t *dst, const uint8_t *src, size_t n) { return vb64_encode_armv7_neon(dst, src, n); }
 ptrdiff_t vb64_decode(uint8_t *dst, const uint8_t *src, size_t n) { return vb64_decode_armv7_neon(dst, src, n); }
+static size_t url_encode_impl(uint8_t *dst, const uint8_t *src, size_t n) { return vb64url_encode_armv7_neon(dst, src, n); }
+ptrdiff_t vb64url_decode(uint8_t *dst, const uint8_t *src, size_t n) { return vb64url_decode_armv7_neon(dst, src, n); }
 const char *vb64_impl(void) { return "armv7-neon"; }
 
 #elif defined(__i386__)
@@ -149,6 +194,10 @@ size_t vb64_encode_i686_ssse3(uint8_t *, const uint8_t *, size_t);
 ptrdiff_t vb64_decode_i686_ssse3(uint8_t *, const uint8_t *, size_t);
 size_t vb64_encode_i686(uint8_t *, const uint8_t *, size_t);
 ptrdiff_t vb64_decode_i686(uint8_t *, const uint8_t *, size_t);
+size_t vb64url_encode_i686_ssse3(uint8_t *, const uint8_t *, size_t);
+ptrdiff_t vb64url_decode_i686_ssse3(uint8_t *, const uint8_t *, size_t);
+size_t vb64url_encode_i686(uint8_t *, const uint8_t *, size_t);
+ptrdiff_t vb64url_decode_i686(uint8_t *, const uint8_t *, size_t);
 
 static int have_ssse3(void) {
   unsigned a, b, c, d;
@@ -163,6 +212,12 @@ static size_t encode_impl(uint8_t *dst, const uint8_t *src, size_t n) {
 }
 ptrdiff_t vb64_decode(uint8_t *dst, const uint8_t *src, size_t n) {
   return pick() ? vb64_decode_i686_ssse3(dst, src, n) : vb64_decode_i686(dst, src, n);
+}
+static size_t url_encode_impl(uint8_t *dst, const uint8_t *src, size_t n) {
+  return pick() ? vb64url_encode_i686_ssse3(dst, src, n) : vb64url_encode_i686(dst, src, n);
+}
+ptrdiff_t vb64url_decode(uint8_t *dst, const uint8_t *src, size_t n) {
+  return pick() ? vb64url_decode_i686_ssse3(dst, src, n) : vb64url_decode_i686(dst, src, n);
 }
 const char *vb64_impl(void) { return pick() ? "i686-ssse3" : "i686-scalar"; }
 #else

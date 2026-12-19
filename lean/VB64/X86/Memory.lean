@@ -1,6 +1,6 @@
 import VB64.Effects
 import VB64.X86.Safety
-import VB64.X86.DecodeAvx
+import VB64.X86.DecodeRaw
 
 namespace VB64.X86
 open Access VB64.Isa
@@ -95,98 +95,139 @@ private theorem quad (s : State) (ha : isa.test (.aligned4 rdx) s = true)
   simp at ha hz
   omega
 
-private theorem encPart (s : State) :
-    access.Last (access.buffers s encoded) encoded 0 encScalarPart := by
-  refine Triple.seq (access.bulk 3 3 4 (geGuard (by decide))
-    (by unfold encoded; omega) (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  exact access.encTails 1 2 (eqGuard (by decide)) (eqGuard (by decide))
-    (by dsimp only [Model.buffers]; decide +kernel) (by dsimp only [Model.buffers]; decide +kernel)
+section
+variable [Alphabet]
+
+private theorem encPart (pad : Bool) (s : State) :
+    access.Last (access.buffers s (encCap pad)) (encCap pad) 0 (encScalarPart pad) := by
+  refine Triple.seq (access.bulk 3 3 4 (geGuard (by decide)) (by cases pad <;> caps) (by verify)) ?_
+  exact access.encTails pad 1 2 (eqGuard (by decide)) (eqGuard (by decide))
+    (by cases pad <;> verify) (by cases pad <;> verify)
 
 private theorem decPart (s : State) :
-    access.Last (access.buffers s decoded) decoded 4 decScalarPart := by
-  refine Triple.seq (access.bulk 8 4 3 (geGuard (by decide))
-    (by unfold decoded; omega) (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  exact access.decTail 4 (by dsimp only [Model.buffers]; decide +kernel)
+    access.Last (access.buffers s (decCap true)) (decCap true) 4 decScalarPart := by
+  refine Triple.seq (access.bulk 8 4 3 (geGuard (by decide)) (by caps) (by verify)) ?_
+  exact access.decTail 4 (by verify)
+
+private theorem rawPart (s : State) :
+    access.Last (access.buffers s (decCap false)) (decCap false) 0 decRawPart := by
+  refine Triple.seq (access.bulk 4 4 3 (geGuard (by decide)) (by caps) (by verify)) ?_
+  exact access.decRawTails 3 2 (eqGuard (by decide)) (eqGuard (by decide)) (by verify) (by verify) (by verify)
 
 private theorem decodeProof (s : State) {p : P}
-    (h : access.Last (access.buffers s decoded) decoded 4 p) :
-    access.Last (access.buffers s decoded) decoded 0 (decodeWith p) := by
-  refine Triple.seq ?_ (access.stackOnly (d := 0) (by dsimp only [Model.buffers]; decide +kernel))
-  refine Triple.seq (access.setup (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  exact access.decGuard quad h (by dsimp only [Model.buffers]; decide +kernel)
+    (h : access.Last (access.buffers s (decCap true)) (decCap true) 4 p) :
+    access.Last (access.buffers s (decCap true)) (decCap true) 0 (decodeWith p) := by
+  refine Triple.seq ?_ (access.stackOnly (d := 0) (by verify))
+  refine Triple.seq (access.setup (by verify)) ?_
+  exact access.decGuard quad h (by verify)
 
-private theorem encodeScalarProof (s : State) :
-    access.Last (access.buffers s encoded) encoded 0 encodeScalar := by
-  refine Triple.seq ?_ (access.stackOnly (d := 0) (by dsimp only [Model.buffers]; decide +kernel))
-  refine Triple.seq (access.setup (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  exact encPart s
+private theorem decodeRawProof (s : State) {p : P}
+    (h : access.Last (access.buffers s (decCap false)) (decCap false) 0 p) :
+    access.Last (access.buffers s (decCap false)) (decCap false) 0 (decodeRawWith p) :=
+  Triple.seq (Triple.seq (access.setup (by verify)) h) (access.stackOnly (d := 0) (by verify))
+
+private theorem encodeScalarProof (pad : Bool) (s : State) :
+    access.Last (access.buffers s (encCap pad)) (encCap pad) 0 (encodeScalarWith pad) := by
+  refine Triple.seq ?_ (access.stackOnly (d := 0) (by verify))
+  exact Triple.seq (access.setup (by verify)) (encPart pad s)
+
+private theorem encodeSsse3Proof (pad : Bool) (s : State) :
+    access.Last (access.buffers s (encCap pad)) (encCap pad) 0 (encodeSsse3With pad) := by
+  refine Triple.seq ?_ (access.stackOnly (d := 0) (by verify))
+  refine Triple.seq (access.setup (by verify)) ?_
+  exact Triple.seq (access.bulk 28 24 32 (geGuard (by decide)) (by cases pad <;> caps) (by verify)) (encPart pad s)
+
+private theorem encodeAvx2Proof (pad : Bool) (s : State) :
+    access.Last (access.buffers s (encCap pad)) (encCap pad) 0 (encodeAvx2With pad) := by
+  refine Triple.seq ?_ (access.stackOnly (d := 0) (by verify))
+  refine Triple.seq (access.setup (by verify)) ?_
+  refine Triple.seq (access.bulk 52 48 64 (geGuard (by decide)) (by cases pad <;> caps) (by verify)) ?_
+  refine Triple.seq (access.setup (by verify)) ?_
+  exact Triple.seq (access.bulk 28 24 32 (geGuard (by decide)) (by cases pad <;> caps) (by verify)) (encPart pad s)
 
 private theorem decodeScalarProof (s : State) :
-    access.Last (access.buffers s decoded) decoded 0 decodeScalar := by
-  apply decodeProof
-  exact decPart s
+    access.Last (access.buffers s (decCap true)) (decCap true) 0 decodeScalar := decodeProof s (decPart s)
 
-theorem encodeScalar_safe {s u t} (hp : EncPre s) (e : isa.Exec encodeScalar s u t) :
-    isa.Checked (access.allowed (access.buffers s encoded)) encodeScalar s u t :=
-  ((encodeScalarProof s) e (access.start s encoded hp.src hp.dst)).1
-
-theorem decodeScalar_safe {s u t} (hp : DecPre s) (e : isa.Exec decodeScalar s u t) :
-    isa.Checked (access.allowed (access.buffers s decoded)) decodeScalar s u t :=
-  ((decodeScalarProof s) e (access.start s decoded hp.src hp.dst)).1
-
-private theorem encodeSsse3Proof (s : State) :
-    access.Last (access.buffers s encoded) encoded 0 encodeSsse3 := by
-  refine Triple.seq ?_ (access.stackOnly (d := 0) (by dsimp only [Model.buffers]; decide +kernel))
-  refine Triple.seq (access.setup (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  refine Triple.seq (access.bulk 28 24 32 (geGuard (by decide))
-    (by unfold encoded; omega) (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  exact encPart s
+private theorem decodeRawScalarProof (s : State) :
+    access.Last (access.buffers s (decCap false)) (decCap false) 0 decodeRawScalar := decodeRawProof s (rawPart s)
 
 private theorem decodeSsse3Proof (s : State) :
-    access.Last (access.buffers s decoded) decoded 0 decodeSsse3 := by
+    access.Last (access.buffers s (decCap true)) (decCap true) 0 decodeSsse3 := by
   apply decodeProof
-  refine Triple.seq (access.setup (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  refine Triple.seq (access.bulk 20 16 12 (geGuard (by decide))
-    (by unfold decoded; omega) (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  exact decPart s
+  refine Triple.seq (access.setup (by verify)) ?_
+  exact Triple.seq (access.bulk 20 16 12 (geGuard (by decide)) (by caps) (by verify)) (decPart s)
 
-theorem encodeSsse3_safe {s u t} (hp : EncPre s) (e : isa.Exec encodeSsse3 s u t) :
-    isa.Checked (access.allowed (access.buffers s encoded)) encodeSsse3 s u t :=
-  ((encodeSsse3Proof s) e (access.start s encoded hp.src hp.dst)).1
-
-theorem decodeSsse3_safe {s u t} (hp : DecPre s) (e : isa.Exec decodeSsse3 s u t) :
-    isa.Checked (access.allowed (access.buffers s decoded)) decodeSsse3 s u t :=
-  ((decodeSsse3Proof s) e (access.start s decoded hp.src hp.dst)).1
-
-private theorem encodeAvx2Proof (s : State) :
-    access.Last (access.buffers s encoded) encoded 0 encodeAvx2 := by
-  refine Triple.seq ?_ (access.stackOnly (d := 0) (by dsimp only [Model.buffers]; decide +kernel))
-  refine Triple.seq (access.setup (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  refine Triple.seq (access.bulk 52 48 64 (geGuard (by decide))
-    (by unfold encoded; omega) (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  refine Triple.seq (access.setup (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  refine Triple.seq (access.bulk 28 24 32 (geGuard (by decide))
-    (by unfold encoded; omega) (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  exact encPart s
+private theorem decodeRawSsse3Proof (s : State) :
+    access.Last (access.buffers s (decCap false)) (decCap false) 0 decodeRawSsse3 := by
+  apply decodeRawProof
+  refine Triple.seq (access.setup (by verify)) ?_
+  exact Triple.seq (access.bulk 16 16 12 (geGuard (by decide)) (by caps) (by verify)) (rawPart s)
 
 private theorem decodeAvx2Proof (s : State) :
-    access.Last (access.buffers s decoded) decoded 0 decodeAvx2 := by
+    access.Last (access.buffers s (decCap true)) (decCap true) 0 decodeAvx2 := by
   apply decodeProof
-  refine Triple.seq (access.setup (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  refine Triple.seq (access.bulk 36 32 24 (geGuard (by decide))
-    (by unfold decoded; omega) (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  refine Triple.seq (access.setup (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  refine Triple.seq (access.bulk 20 16 12 (geGuard (by decide))
-    (by unfold decoded; omega) (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  exact decPart s
+  refine Triple.seq (access.setup (by verify)) ?_
+  refine Triple.seq (access.bulk 36 32 24 (geGuard (by decide)) (by caps) (by verify)) ?_
+  refine Triple.seq (access.setup (by verify)) ?_
+  exact Triple.seq (access.bulk 20 16 12 (geGuard (by decide)) (by caps) (by verify)) (decPart s)
 
-theorem encodeAvx2_safe {s u t} (hp : EncPre s) (e : isa.Exec encodeAvx2 s u t) :
-    isa.Checked (access.allowed (access.buffers s encoded)) encodeAvx2 s u t :=
-  ((encodeAvx2Proof s) e (access.start s encoded hp.src hp.dst)).1
+private theorem decodeRawAvx2Proof (s : State) :
+    access.Last (access.buffers s (decCap false)) (decCap false) 0 decodeRawAvx2 := by
+  apply decodeRawProof
+  refine Triple.seq (access.setup (by verify)) ?_
+  refine Triple.seq (access.bulk 32 32 24 (geGuard (by decide)) (by caps) (by verify)) ?_
+  refine Triple.seq (access.setup (by verify)) ?_
+  exact Triple.seq (access.bulk 16 16 12 (geGuard (by decide)) (by caps) (by verify)) (rawPart s)
 
-theorem decodeAvx2_safe {s u t} (hp : DecPre s) (e : isa.Exec decodeAvx2 s u t) :
-    isa.Checked (access.allowed (access.buffers s decoded)) decodeAvx2 s u t :=
-  ((decodeAvx2Proof s) e (access.start s decoded hp.src hp.dst)).1
+theorem encodeScalar_safe {s u t} (hp : EncPre true s) (e : isa.Exec encodeScalar s u t) :
+    isa.Checked (access.allowed (access.buffers s (encCap true))) encodeScalar s u t :=
+  ((encodeScalarProof true s) e (access.start s _ hp.src hp.dst)).1
+
+theorem encodeRawScalar_safe {s u t} (hp : EncPre false s) (e : isa.Exec encodeRawScalar s u t) :
+    isa.Checked (access.allowed (access.buffers s (encCap false))) encodeRawScalar s u t :=
+  ((encodeScalarProof false s) e (access.start s _ hp.src hp.dst)).1
+
+theorem decodeScalar_safe {s u t} (hp : DecPre true s) (e : isa.Exec decodeScalar s u t) :
+    isa.Checked (access.allowed (access.buffers s (decCap true))) decodeScalar s u t :=
+  ((decodeScalarProof s) e (access.start s _ hp.src hp.dst)).1
+
+theorem decodeRawScalar_safe {s u t} (hp : DecPre false s) (e : isa.Exec decodeRawScalar s u t) :
+    isa.Checked (access.allowed (access.buffers s (decCap false))) decodeRawScalar s u t :=
+  ((decodeRawScalarProof s) e (access.start s _ hp.src hp.dst)).1
+
+theorem encodeSsse3_safe {s u t} (hp : EncPre true s) (e : isa.Exec encodeSsse3 s u t) :
+    isa.Checked (access.allowed (access.buffers s (encCap true))) encodeSsse3 s u t :=
+  ((encodeSsse3Proof true s) e (access.start s _ hp.src hp.dst)).1
+
+theorem encodeRawSsse3_safe {s u t} (hp : EncPre false s) (e : isa.Exec encodeRawSsse3 s u t) :
+    isa.Checked (access.allowed (access.buffers s (encCap false))) encodeRawSsse3 s u t :=
+  ((encodeSsse3Proof false s) e (access.start s _ hp.src hp.dst)).1
+
+theorem decodeSsse3_safe {s u t} (hp : DecPre true s) (e : isa.Exec decodeSsse3 s u t) :
+    isa.Checked (access.allowed (access.buffers s (decCap true))) decodeSsse3 s u t :=
+  ((decodeSsse3Proof s) e (access.start s _ hp.src hp.dst)).1
+
+theorem decodeRawSsse3_safe {s u t} (hp : DecPre false s) (e : isa.Exec decodeRawSsse3 s u t) :
+    isa.Checked (access.allowed (access.buffers s (decCap false))) decodeRawSsse3 s u t :=
+  ((decodeRawSsse3Proof s) e (access.start s _ hp.src hp.dst)).1
+
+theorem encodeAvx2_safe {s u t} (hp : EncPre true s) (e : isa.Exec encodeAvx2 s u t) :
+    isa.Checked (access.allowed (access.buffers s (encCap true))) encodeAvx2 s u t :=
+  ((encodeAvx2Proof true s) e (access.start s _ hp.src hp.dst)).1
+
+theorem encodeRawAvx2_safe {s u t} (hp : EncPre false s) (e : isa.Exec encodeRawAvx2 s u t) :
+    isa.Checked (access.allowed (access.buffers s (encCap false))) encodeRawAvx2 s u t :=
+  ((encodeAvx2Proof false s) e (access.start s _ hp.src hp.dst)).1
+
+theorem decodeAvx2_safe {s u t} (hp : DecPre true s) (e : isa.Exec decodeAvx2 s u t) :
+    isa.Checked (access.allowed (access.buffers s (decCap true))) decodeAvx2 s u t :=
+  ((decodeAvx2Proof s) e (access.start s _ hp.src hp.dst)).1
+
+theorem decodeRawAvx2_safe {s u t} (hp : DecPre false s) (e : isa.Exec decodeRawAvx2 s u t) :
+    isa.Checked (access.allowed (access.buffers s (decCap false))) decodeRawAvx2 s u t :=
+  ((decodeRawAvx2Proof s) e (access.start s _ hp.src hp.dst)).1
+
+end
 
 /-- Additional caller obligation for the return instruction appended by the printer.
 The caller supplies a readable return word outside the writable destination. -/
@@ -229,46 +270,93 @@ private theorem returnSafe {s u : State} {cap : Nat → Nat} {bs : List Byte}
   refine ⟨sp, by rw [sp]; exact ha, ?_⟩
   rw [sp, hm, Mem.read_write_disjoint] <;> omega
 
-theorem encodeScalar_call_safe {s u t} (hp : EncPre s) (hs : ReturnSlot s encoded)
-    (e : isa.Exec encodeScalar s u t) :
-    isa.Checked (access.allowed (access.buffers s encoded)) encodeScalar s u t ∧ ReturnSafe s u := by
-  refine ⟨encodeScalar_safe hp e, ?_⟩
-  apply returnSafe hs hp.dst (encodeScalar_abi e) (of_terminates (encodeScalar_correct s hp) e).2
-  simp [VB64.encode_length, encoded]
+section
+variable [Alphabet]
 
-theorem decodeScalar_call_safe {s u t} (hp : DecPre s) (hs : ReturnSlot s decoded)
+theorem encodeScalar_call_safe {s u t} (hp : EncPre true s) (hs : ReturnSlot s (encCap true))
+    (e : isa.Exec encodeScalar s u t) :
+    isa.Checked (access.allowed (access.buffers s (encCap true))) encodeScalar s u t ∧ ReturnSafe s u := by
+  refine ⟨encodeScalar_safe hp e, ?_⟩
+  exact returnSafe hs hp.dst (encodeScalar_abi e) (of_terminates (encodeScalar_correct s hp) e).2
+    (by simp [VB64.encode_length, encCap])
+
+theorem encodeRawScalar_call_safe {s u t} (hp : EncPre false s) (hs : ReturnSlot s (encCap false))
+    (e : isa.Exec encodeRawScalar s u t) :
+    isa.Checked (access.allowed (access.buffers s (encCap false))) encodeRawScalar s u t ∧ ReturnSafe s u := by
+  refine ⟨encodeRawScalar_safe hp e, ?_⟩
+  exact returnSafe hs hp.dst (encodeRawScalar_abi e) (of_terminates (encodeRawScalar_correct s hp) e).2
+    (by simp [VB64.encodeRaw_length, encCap])
+
+theorem decodeScalar_call_safe {s u t} (hp : DecPre true s) (hs : ReturnSlot s (decCap true))
     (e : isa.Exec decodeScalar s u t) :
-    isa.Checked (access.allowed (access.buffers s decoded)) decodeScalar s u t ∧ ReturnSafe s u := by
+    isa.Checked (access.allowed (access.buffers s (decCap true))) decodeScalar s u t ∧ ReturnSafe s u := by
   refine ⟨decodeScalar_safe hp e, ?_⟩
   obtain ⟨_, hl, hm, _⟩ := of_terminates (decodeScalar_correct s hp) e
   exact returnSafe hs hp.dst (decodeScalar_abi e) hm hl
 
-theorem encodeSsse3_call_safe {s u t} (hp : EncPre s) (hs : ReturnSlot s encoded)
-    (e : isa.Exec encodeSsse3 s u t) :
-    isa.Checked (access.allowed (access.buffers s encoded)) encodeSsse3 s u t ∧ ReturnSafe s u := by
-  refine ⟨encodeSsse3_safe hp e, ?_⟩
-  apply returnSafe hs hp.dst (encodeSsse3_abi e) (of_terminates (encodeSsse3_correct s hp) e).2
-  simp [VB64.encode_length, encoded]
+theorem decodeRawScalar_call_safe {s u t} (hp : DecPre false s) (hs : ReturnSlot s (decCap false))
+    (e : isa.Exec decodeRawScalar s u t) :
+    isa.Checked (access.allowed (access.buffers s (decCap false))) decodeRawScalar s u t ∧ ReturnSafe s u := by
+  refine ⟨decodeRawScalar_safe hp e, ?_⟩
+  obtain ⟨_, hl, hm, _⟩ := of_terminates (decodeRawScalar_correct s hp) e
+  exact returnSafe hs hp.dst (decodeRawScalar_abi e) hm hl
 
-theorem decodeSsse3_call_safe {s u t} (hp : DecPre s) (hs : ReturnSlot s decoded)
+theorem encodeSsse3_call_safe {s u t} (hp : EncPre true s) (hs : ReturnSlot s (encCap true))
+    (e : isa.Exec encodeSsse3 s u t) :
+    isa.Checked (access.allowed (access.buffers s (encCap true))) encodeSsse3 s u t ∧ ReturnSafe s u := by
+  refine ⟨encodeSsse3_safe hp e, ?_⟩
+  exact returnSafe hs hp.dst (encodeSsse3_abi e) (of_terminates (encodeSsse3_correct s hp) e).2
+    (by simp [VB64.encode_length, encCap])
+
+theorem encodeRawSsse3_call_safe {s u t} (hp : EncPre false s) (hs : ReturnSlot s (encCap false))
+    (e : isa.Exec encodeRawSsse3 s u t) :
+    isa.Checked (access.allowed (access.buffers s (encCap false))) encodeRawSsse3 s u t ∧ ReturnSafe s u := by
+  refine ⟨encodeRawSsse3_safe hp e, ?_⟩
+  exact returnSafe hs hp.dst (encodeRawSsse3_abi e) (of_terminates (encodeRawSsse3_correct s hp) e).2
+    (by simp [VB64.encodeRaw_length, encCap])
+
+theorem decodeSsse3_call_safe {s u t} (hp : DecPre true s) (hs : ReturnSlot s (decCap true))
     (e : isa.Exec decodeSsse3 s u t) :
-    isa.Checked (access.allowed (access.buffers s decoded)) decodeSsse3 s u t ∧ ReturnSafe s u := by
+    isa.Checked (access.allowed (access.buffers s (decCap true))) decodeSsse3 s u t ∧ ReturnSafe s u := by
   refine ⟨decodeSsse3_safe hp e, ?_⟩
   obtain ⟨_, hl, hm, _⟩ := of_terminates (decodeSsse3_correct s hp) e
   exact returnSafe hs hp.dst (decodeSsse3_abi e) hm hl
 
-theorem encodeAvx2_call_safe {s u t} (hp : EncPre s) (hs : ReturnSlot s encoded)
-    (e : isa.Exec encodeAvx2 s u t) :
-    isa.Checked (access.allowed (access.buffers s encoded)) encodeAvx2 s u t ∧ ReturnSafe s u := by
-  refine ⟨encodeAvx2_safe hp e, ?_⟩
-  apply returnSafe hs hp.dst (encodeAvx2_abi e) (of_terminates (encodeAvx2_correct s hp) e).2
-  simp [VB64.encode_length, encoded]
+theorem decodeRawSsse3_call_safe {s u t} (hp : DecPre false s) (hs : ReturnSlot s (decCap false))
+    (e : isa.Exec decodeRawSsse3 s u t) :
+    isa.Checked (access.allowed (access.buffers s (decCap false))) decodeRawSsse3 s u t ∧ ReturnSafe s u := by
+  refine ⟨decodeRawSsse3_safe hp e, ?_⟩
+  obtain ⟨_, hl, hm, _⟩ := of_terminates (decodeRawSsse3_correct s hp) e
+  exact returnSafe hs hp.dst (decodeRawSsse3_abi e) hm hl
 
-theorem decodeAvx2_call_safe {s u t} (hp : DecPre s) (hs : ReturnSlot s decoded)
+theorem encodeAvx2_call_safe {s u t} (hp : EncPre true s) (hs : ReturnSlot s (encCap true))
+    (e : isa.Exec encodeAvx2 s u t) :
+    isa.Checked (access.allowed (access.buffers s (encCap true))) encodeAvx2 s u t ∧ ReturnSafe s u := by
+  refine ⟨encodeAvx2_safe hp e, ?_⟩
+  exact returnSafe hs hp.dst (encodeAvx2_abi e) (of_terminates (encodeAvx2_correct s hp) e).2
+    (by simp [VB64.encode_length, encCap])
+
+theorem encodeRawAvx2_call_safe {s u t} (hp : EncPre false s) (hs : ReturnSlot s (encCap false))
+    (e : isa.Exec encodeRawAvx2 s u t) :
+    isa.Checked (access.allowed (access.buffers s (encCap false))) encodeRawAvx2 s u t ∧ ReturnSafe s u := by
+  refine ⟨encodeRawAvx2_safe hp e, ?_⟩
+  exact returnSafe hs hp.dst (encodeRawAvx2_abi e) (of_terminates (encodeRawAvx2_correct s hp) e).2
+    (by simp [VB64.encodeRaw_length, encCap])
+
+theorem decodeAvx2_call_safe {s u t} (hp : DecPre true s) (hs : ReturnSlot s (decCap true))
     (e : isa.Exec decodeAvx2 s u t) :
-    isa.Checked (access.allowed (access.buffers s decoded)) decodeAvx2 s u t ∧ ReturnSafe s u := by
+    isa.Checked (access.allowed (access.buffers s (decCap true))) decodeAvx2 s u t ∧ ReturnSafe s u := by
   refine ⟨decodeAvx2_safe hp e, ?_⟩
   obtain ⟨_, hl, hm, _⟩ := of_terminates (decodeAvx2_correct s hp) e
   exact returnSafe hs hp.dst (decodeAvx2_abi e) hm hl
+
+theorem decodeRawAvx2_call_safe {s u t} (hp : DecPre false s) (hs : ReturnSlot s (decCap false))
+    (e : isa.Exec decodeRawAvx2 s u t) :
+    isa.Checked (access.allowed (access.buffers s (decCap false))) decodeRawAvx2 s u t ∧ ReturnSafe s u := by
+  refine ⟨decodeRawAvx2_safe hp e, ?_⟩
+  obtain ⟨_, hl, hm, _⟩ := of_terminates (decodeRawAvx2_correct s hp) e
+  exact returnSafe hs hp.dst (decodeRawAvx2_abi e) hm hl
+
+end
 
 end VB64.X86

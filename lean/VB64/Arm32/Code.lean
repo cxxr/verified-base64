@@ -1,4 +1,5 @@
 import VB64.Arm32.Isa
+import VB64.Alphabet
 
 /-
   ARMv7-A NEON implementations (untrusted: everything here is proven correct).
@@ -6,6 +7,10 @@ import VB64.Arm32.Isa
   ABI (AAPCS, hard-float):
     size_t    vb64_encode_armv7_neon(uint8_t *dst, const uint8_t *src, size_t n)
     ptrdiff_t vb64_decode_armv7_neon(uint8_t *dst, const uint8_t *src, size_t n)
+
+  The alphabet is a parameter, and `Raw` programs leave out the padding.
+  `vb64url_encode_armv7_neon` and `vb64url_decode_armv7_neon` are the raw
+  programs with the URL-safe alphabet.
 
   Register roles: r0 dst cursor, r1 src cursor, r2 bytes remaining. These
   three are the only registers that steer addresses or branches. r3 holds
@@ -18,7 +23,11 @@ import VB64.Arm32.Isa
   d1[0], d2[0]}` and so on); lanes 1..7 then carry don't-care values.
 -/
 
+set_option linter.unusedSectionVars false
+
 namespace VB64.Arm32
+
+variable [A : Alphabet]
 open Instr
 
 /-! ## Encode -/
@@ -47,17 +56,33 @@ def encTail1 : List Instr :=
 def encTail2 : List Instr :=
   [vmovi 2 0, vldl 2 0 1] ++ encCompute ++ [vmovi 27 61, vstl 4 24 0]
 
+/-- The unpadded tails write 2 or 3 chars. -/
+def encTail1Raw : List Instr :=
+  [vmovi 1 0, vmovi 2 0, vldl 1 0 1] ++ encCompute ++ [vstl 2 24 0]
+
+def encTail2Raw : List Instr :=
+  [vmovi 2 0, vldl 2 0 1] ++ encCompute ++ [vstl 3 24 0]
+
+def encTail (pad : Bool) (r : Nat) : List Instr :=
+  match pad, r with
+  | true, 1 => encTail1
+  | true, _ => encTail2
+  | false, 1 => encTail1Raw
+  | false, _ => encTail2Raw
+
 def encSetup : List Instr := [addi 3 0 0, vtable 16 8 alphabet, vmovi 7 63, vmovi 28 32]
 
-def encodeBody : P :=
+def encodeBody (pad : Bool) : P :=
   .seq (.block encSetup) <|
   .seq (.while (.geu 2 24) (.block encNeonBody)) <|
   .seq (.while (.geu 2 3) (.block encLaneBody)) <|
-  .ite (.eqi 2 1) (.block encTail1) (.ite (.eqi 2 2) (.block encTail2) (.block []))
+  .ite (.eqi 2 1) (.block (encTail pad 1)) (.ite (.eqi 2 2) (.block (encTail pad 2)) (.block []))
 
 def encodeFinal : List Instr := [sub 0 0 3]
 
-def encode : P := .seq encodeBody (.block encodeFinal)
+def encodeWith (pad : Bool) : P := .seq (encodeBody pad) (.block encodeFinal)
+def encode : P := encodeWith true
+def encodeRaw : P := encodeWith false
 
 /-! ## Decode -/
 
@@ -127,5 +152,36 @@ def decodeFinal : List Instr :=
     sub 0 0 3, vmovs 12 16, add 0 0 12, vmovs 12 17, add 0 0 12, orr 0 0 1 ]
 
 def decode : P := .seq decodeBody (.block decodeFinal)
+
+/-! ### Without padding
+
+Every full quad is plain, so the loops run to the end and leave 0 to 3 chars.
+The leftover chars go through `decCompute` with `A` (sextet 0) in place of the
+missing ones. Their unused bits then fill the first byte that is not stored,
+so that byte must be zero. -/
+
+/-- Two chars → one byte. -/
+def decTwo : List Instr :=
+  [vmovi 2 65, vmovi 3 65, vldl 2 0 1] ++ decCompute ++ [vtst 31 5 5, vorr 30 30 31, vstl 1 4 0]
+
+/-- Three chars → two bytes. -/
+def decThree : List Instr :=
+  [vmovi 3 65, vldl 3 0 1] ++ decCompute ++ [vtst 31 6 6, vorr 30 30 31, vstl 2 4 0]
+
+def decodeRawBody : P :=
+  .seq (.block decSetup) <|
+  .seq (.block decTables) <|
+  .seq (.while (.geu 2 32) (.block decNeonBody)) <|
+  .seq (.block decLaneSetup) <|
+  .seq (.while (.geu 2 4) (.block decLaneBody)) <|
+  .ite (.eqi 2 3) (.block decThree) <|
+  .ite (.eqi 2 2) (.block decTwo) <|
+  .ite (.eqi 2 1) (.block [vmovi 30 255]) (.block [])
+
+/-- `decodeFinal` reads the pad counts from d16 and d17, which hold table
+    bytes until here. -/
+def decNoPads : List Instr := [vmovi 16 0, vmovi 17 0]
+
+def decodeRaw : P := .seq decodeRawBody (.block (decNoPads ++ decodeFinal))
 
 end VB64.Arm32

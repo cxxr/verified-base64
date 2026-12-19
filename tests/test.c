@@ -75,12 +75,27 @@ static void gfree(guarded g) { unmap_pages(g.base, g.maplen); }
 
 typedef size_t (*encf)(uint8_t *, const uint8_t *, size_t);
 typedef ptrdiff_t (*decf)(uint8_t *, const uint8_t *, size_t);
-static encf enc_fn = vb64_encode;
-static decf dec_fn = vb64_decode;
+
+/* The suite runs once per codec. A url codec has no padding. */
+typedef struct {
+  const char *name;
+  int url;
+  encf enc, ref_enc;
+  decf dec, ref_dec;
+  size_t (*enc_len)(size_t), (*dec_cap)(size_t);
+} codec;
+static size_t std_dec_cap(size_t n) { return VB64_DECODE_CAPACITY(n); }
+static const codec std_codec = {"base64", 0, vb64_encode, ref_encode, vb64_decode, ref_decode,
+                                vb64_encoded_len, std_dec_cap};
+static const codec url_codec = {"base64url", 1, vb64url_encode, ref_url_encode, vb64url_decode, ref_url_decode,
+                                vb64url_encoded_len, vb64url_decoded_len};
+static codec cur;
 
 #if defined(__aarch64__)
 size_t vb64_encode_neon(uint8_t *, const uint8_t *, size_t);
 ptrdiff_t vb64_decode_neon(uint8_t *, const uint8_t *, size_t);
+size_t vb64url_encode_neon(uint8_t *, const uint8_t *, size_t);
+ptrdiff_t vb64url_decode_neon(uint8_t *, const uint8_t *, size_t);
 /* Only valid on CPUs with FEAT_DIT. */
 static uint64_t dit_get(void) { uint64_t v; __asm__ volatile("mrs %0, S3_3_C4_C2_5" : "=r"(v)); return v; }
 static void dit_on(void) { __asm__ volatile(".inst 0xd503415f" ::: "memory"); }
@@ -98,27 +113,27 @@ static void dit_check(const char *what, size_t n) {
 }
 
 static void check_encode(const uint8_t *in, size_t n) {
-  guarded src = galloc(n), dst = galloc(VB64_ENCODED_LEN(n));
+  guarded src = galloc(n), dst = galloc(cur.enc_len(n));
   memcpy(src.p, in, n);
   seal_source(src);
   uint8_t *ref = malloc(VB64_ENCODED_LEN(n) + 1);
-  size_t rl = ref_encode(ref, in, n);
+  size_t rl = cur.ref_enc(ref, in, n);
   dit_check("encode", n);
-  size_t l = enc_fn(dst.p, src.p, n);
+  size_t l = cur.enc(dst.p, src.p, n);
   dit_check("encode", n);
-  CHECK(l == rl, "encode len n=%zu got %zu want %zu", n, l, rl);
+  CHECK(l == rl && l == cur.enc_len(n), "encode len n=%zu got %zu want %zu", n, l, rl);
   CHECK(memcmp(dst.p, ref, rl) == 0, "encode bytes n=%zu", n);
   free(ref); gfree(src); gfree(dst);
 }
 
 static void check_decode(const uint8_t *in, size_t n) {
-  guarded src = galloc(n), dst = galloc(VB64_DECODE_CAPACITY(n));
+  guarded src = galloc(n), dst = galloc(cur.dec_cap(n));
   memcpy(src.p, in, n);
   seal_source(src);
-  uint8_t *ref = malloc(n + 1);
-  ptrdiff_t rl = ref_decode(ref, in, n);
+  uint8_t *ref = malloc(n + 2);
+  ptrdiff_t rl = cur.ref_dec(ref, in, n);
   dit_check("decode", n);
-  ptrdiff_t l = dec_fn(dst.p, src.p, n);
+  ptrdiff_t l = cur.dec(dst.p, src.p, n);
   dit_check("decode", n);
   CHECK(l == rl, "decode len n=%zu got %td want %td [%.*s]", n, l, rl, (int)(n < 80 ? n : 80), in);
   if (rl >= 0 && l == rl) CHECK(memcmp(dst.p, ref, (size_t)rl) == 0, "decode bytes n=%zu", n);
@@ -149,28 +164,41 @@ static void sizing(void) {
         "short dst modified");
   CHECK(vb64_encode_checked(out, sizeof out, foo, 3) == 4 && !memcmp(out, "Zm9v", 4),
         "exact dst");
+  CHECK(vb64url_encoded_len(VB64_MAX_INPUT) == SIZE_MAX - 3, "largest valid url input");
+  CHECK(vb64url_encoded_len(VB64_MAX_INPUT + 1) == SIZE_MAX, "url overflow");
+  CHECK(vb64url_encode(out, foo, SIZE_MAX) == SIZE_MAX, "unchecked url overflow");
+  memset(out, 0, sizeof out);
+  CHECK(vb64url_encode_checked(out, 2, foo, 2) == SIZE_MAX && !memcmp(out, "\0\0\0", 4),
+        "short url dst modified");
+  CHECK(vb64url_encode_checked(out, 3, foo, 2) == 3 && !memcmp(out, "Zm8", 4), "exact url dst");
 }
 
-static void suite(void) {
+static void suite(const codec *c) {
+  cur = *c;
   /* Big-endian AArch64 once accepted these 64 forbidden characters. */
   uint8_t bad_vector[68], decoded[51];
   memset(bad_vector, '@', 64);
   memcpy(bad_vector + 64, "AAAA", 4);
-  CHECK(dec_fn(decoded, bad_vector, sizeof bad_vector) == -1, "accepted invalid vector");
-  static const char *rfc[][2] = {
-    {"", ""}, {"f", "Zg=="}, {"fo", "Zm8="}, {"foo", "Zm9v"},
-    {"foob", "Zm9vYg=="}, {"fooba", "Zm9vYmE="}, {"foobar", "Zm9vYmFy"}};
-  for (int i = 0; i < 7; i++) {
-    uint8_t out[16]; size_t n = strlen(rfc[i][0]);
-    size_t l = enc_fn(out, (const uint8_t *)rfc[i][0], n);
-    CHECK(l == strlen(rfc[i][1]) && !memcmp(out, rfc[i][1], l), "rfc encode %d", i);
-    ptrdiff_t d = dec_fn(out, (const uint8_t *)rfc[i][1], strlen(rfc[i][1]));
-    CHECK(d == (ptrdiff_t)n && !memcmp(out, rfc[i][0], n), "rfc decode %d", i);
+  CHECK(cur.dec(decoded, bad_vector, sizeof bad_vector) == -1, "accepted invalid vector");
+  static const char *rfc[][3] = {
+    {"", "", ""}, {"f", "Zg==", "Zg"}, {"fo", "Zm8=", "Zm8"}, {"foo", "Zm9v", "Zm9v"},
+    {"foob", "Zm9vYg==", "Zm9vYg"}, {"fooba", "Zm9vYmE=", "Zm9vYmE"}, {"foobar", "Zm9vYmFy", "Zm9vYmFy"},
+    {"\xfb\xff\xbf", "+/+/", "-_-_"}, {"\xff\xfe", "//4=", "__4"}};
+  for (size_t i = 0; i < sizeof rfc / sizeof *rfc; i++) {
+    const char *raw = rfc[i][0], *text = rfc[i][1 + cur.url];
+    uint8_t out[16]; size_t n = strlen(raw);
+    size_t l = cur.enc(out, (const uint8_t *)raw, n);
+    CHECK(l == strlen(text) && !memcmp(out, text, l), "%s vector encode %zu", cur.name, i);
+    ptrdiff_t d = cur.dec(out, (const uint8_t *)text, strlen(text));
+    CHECK(d == (ptrdiff_t)n && !memcmp(out, raw, n), "%s vector decode %zu", cur.name, i);
   }
-  static const char *bad[] = {"Zg", "Zg=", "Zh==", "Zm9=", "Z===", "====", "Zg==Zg==", "Zm9v\n", "Zm 9", "Zm9v=AAA", ("\x80" "AAA"), "AA\xff="};
-  for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+  static const char *bad_std[] = {"Zg", "Zg=", "Zh==", "Zm9=", "Z===", "====", "Zg==Zg==", "Zm9v\n", "Zm 9",
+    "Zm9v=AAA", ("\x80" "AAA"), "AA\xff=", "-_-_", NULL};
+  static const char *bad_url[] = {"Z", "Zg==", "Zm8=", "Zh", "Zm9", "Zm9vZ", "Zg=", "====", "Zm9v\n", "Zm 9",
+    ("\x80" "AAA"), "AA\xff", "+/+/", "Zm9v=", NULL};
+  for (const char **s = cur.url ? bad_url : bad_std; *s; s++) {
     uint8_t out[16];
-    CHECK(dec_fn(out, (const uint8_t *)bad[i], strlen(bad[i])) == -1, "accepted bad %zu", i);
+    CHECK(cur.dec(out, (const uint8_t *)*s, strlen(*s)) == -1, "%s accepted bad [%s]", cur.name, *s);
   }
 
   uint8_t *buf = malloc(1 << 16), *enc = malloc(1 << 17);
@@ -178,7 +206,7 @@ static void suite(void) {
     size_t n = iter < 600 ? (size_t)iter : rnd() % (iter % 100 == 0 ? 60000 : 700);
     for (size_t i = 0; i < n; i++) buf[i] = (uint8_t)rnd();
     check_encode(buf, n);
-    size_t el = ref_encode(enc, buf, n);
+    size_t el = cur.ref_enc(enc, buf, n);
     check_decode(enc, el);
     if (el) {
       /* Corrupt one or two positions, sometimes with alphabet chars, '=' or high bytes. */
@@ -197,11 +225,13 @@ static void suite(void) {
       check_decode(enc, el - 1);
     }
   }
-  /* Every char in every position of the final quad and of a full quad. */
+  /* Every char in every position of the final quad, of a full quad and of a
+     shorter final group. */
   for (int pos = 0; pos < 8; pos++)
     for (int c = 0; c < 256; c++) {
       uint8_t q[8]; memcpy(q, "QUJDQQ==", 8); q[pos] = (uint8_t)c; check_decode(q, 8);
-      memcpy(q, "QUJDQUJD", 8); q[pos] = (uint8_t)c; check_decode(q, 8);
+      memcpy(q, "QUJDQUJD", 8); q[pos] = (uint8_t)c;
+      for (size_t n = 5; n <= 8; n++) check_decode(q, n);
     }
   free(buf); free(enc);
 }
@@ -243,23 +273,29 @@ static void call_with_regs(void *fn, uint8_t *dst, const uint8_t *src, size_t n,
 }
 
 static void windows_registers(void) {
-  uint8_t bytes[300], text[400], back[300];
+  uint8_t bytes[300], text[400], back[300]; /* 300 bytes need no padding. */
   saved_regs before, after;
   for (size_t i = 0; i < sizeof bytes; i++) bytes[i] = (uint8_t)rnd();
   for (size_t i = 0; i < sizeof before; i++) ((uint8_t *)&before)[i] = (uint8_t)rnd();
-  call_with_regs((void *)vb64_encode, text, bytes, sizeof bytes, &before, &after);
-  CHECK(!memcmp(&before, &after, sizeof before), "encode changed a saved register");
-  call_with_regs((void *)vb64_decode, back, text, sizeof text, &before, &after);
-  CHECK(!memcmp(&before, &after, sizeof before), "decode changed a saved register");
-  CHECK(!memcmp(bytes, back, sizeof bytes), "round trip with saved registers");
+  const codec *codecs[] = {&std_codec, &url_codec};
+  for (int i = 0; i < 2; i++) {
+    memset(back, 0, sizeof back);
+    call_with_regs((void *)codecs[i]->enc, text, bytes, sizeof bytes, &before, &after);
+    CHECK(!memcmp(&before, &after, sizeof before), "%s encode changed a saved register", codecs[i]->name);
+    call_with_regs((void *)codecs[i]->dec, back, text, sizeof text, &before, &after);
+    CHECK(!memcmp(&before, &after, sizeof before), "%s decode changed a saved register", codecs[i]->name);
+    CHECK(!memcmp(bytes, back, sizeof bytes), "%s round trip with saved registers", codecs[i]->name);
+  }
   printf("Windows saved registers preserved\n");
 }
 #endif
 
+static void suites(void) { suite(&std_codec); suite(&url_codec); }
+
 int main(void) {
   sizing();
   printf("implementation: %s\n", vb64_impl());
-  suite();
+  suites();
 #if defined(_WIN32) && defined(__x86_64__)
   windows_registers();
 #endif
@@ -267,15 +303,17 @@ int main(void) {
   if (strstr(vb64_impl(), "-dit")) {
     /* DIT off at entry, then DIT already on at entry: both must restore it. */
     check_dit = 1;
-    dit_off(); dit_want = dit_get(); suite();
-    dit_on(); dit_want = dit_get(); suite();
+    dit_off(); dit_want = dit_get(); suites();
+    dit_on(); dit_want = dit_get(); suites();
     CHECK(dit_get() != 0, "DIT cleared");
     dit_off();
     check_dit = 0;
     printf("DIT restored with DIT off and on at entry\n");
   }
-  enc_fn = vb64_encode_neon; dec_fn = vb64_decode_neon;
-  suite();
+  codec plain = std_codec, plain_url = url_codec;
+  plain.enc = vb64_encode_neon; plain.dec = vb64_decode_neon;
+  plain_url.enc = vb64url_encode_neon; plain_url.dec = vb64url_decode_neon;
+  suite(&plain); suite(&plain_url);
   printf("vb64_*_neon (no DIT) tested\n");
 #endif
   if (failures) { printf("FAILED (%d)\n", failures); return 1; }

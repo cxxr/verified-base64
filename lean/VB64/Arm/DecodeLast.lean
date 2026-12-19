@@ -6,7 +6,11 @@ set_option linter.all false
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
+set_option linter.unusedSectionVars false
+
 namespace VB64.Arm
+
+variable [A : Alphabet]
 open Instr
 
 theorem step_bic (s : State) (d n m : Reg) : step (.bic d n m) s = s.setX d (s.x n &&& ~~~(s.x m)) := rfl

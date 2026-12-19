@@ -18,7 +18,7 @@ you may still be testing the old assembly.
 
 | Change | Start here | Check alongside it |
 | --- | --- | --- |
-| Alphabet, padding or decoding rules | [Spec.lean](lean/VB64/Spec.lean) | [SpecProofs.lean](lean/VB64/SpecProofs.lean), [SpecBlocks.lean](lean/VB64/SpecBlocks.lean), [DecodeShared.lean](lean/VB64/DecodeShared.lean) |
+| Alphabet, padding or decoding rules | [Spec.lean](lean/VB64/Spec.lean) | [Alphabet.lean](lean/VB64/Alphabet.lean), [SpecProofs.lean](lean/VB64/SpecProofs.lean), [SpecBlocks.lean](lean/VB64/SpecBlocks.lean), [DecodeShared.lean](lean/VB64/DecodeShared.lean) |
 | Instruction sequence or loop guard | Target `Code.lean` in the [target guide](#target-guide) | `EncodeMain.lean`, `DecodeMain.lean`, `Memory.lean` and `Safety.lean` |
 | New instruction or addressing mode | Target `Isa.lean` | `step`, `leak`, printer, register effects and memory footprint |
 | Execution or observation semantics | [Machine.lean](lean/VB64/Machine.lean) | [Access.lean](lean/VB64/Access.lean), [AccessRules.lean](lean/VB64/AccessRules.lean), [Effects.lean](lean/VB64/Effects.lean) |
@@ -30,8 +30,9 @@ you may still be testing the old assembly.
 1. Locate the symbol in [Emit.lean](lean/Emit.lean). Follow its program into
    the target's `Code.lean`. For a new instruction, define its effects and
    printed spelling together in `Isa.lean`.
-2. Update the block proofs in `EncodeProof.lean`, `DecodeProof.lean` or
-   `DecodeLast.lean`, then the loop invariants in the corresponding `*Main.lean`.
+2. Update the block proofs in `EncodeProof.lean`, `DecodeProof.lean`,
+   `DecodeLast.lean` or `DecodeRaw.lean`, then the loop invariants in the
+   corresponding `*Main.lean`.
    Check the [access widths](#loop-boundaries), trace and saved registers
    even when the result bytes stay the same.
 3. Add a failing case to [Regression.lean](lean/VB64/Regression.lean) for a
@@ -58,6 +59,8 @@ strictly below the address-space limit.
 | `vb64_encode_checked(dst, capacity, src, n)` | `vb64_encoded_len(n)` | Bytes written, or `SIZE_MAX` on overflow or short capacity |
 | `vb64_encode(dst, src, n)` | Same, supplied by the caller | Bytes written, or `SIZE_MAX` on overflow |
 | `vb64_decode(dst, src, n)` | `VB64_DECODE_CAPACITY(n)` | Decoded length, or `-1` on invalid input |
+| `vb64url_encode`, `vb64url_encode_checked` | `vb64url_encoded_len(n)` | As above |
+| `vb64url_decode(dst, src, n)` | `vb64url_decoded_len(n)` | As above |
 
 **Encode.** The result takes `4 × ceil(n / 3)` bytes with no terminating NUL.
 Check `vb64_encoded_len` or `VB64_ENCODED_LEN` for `SIZE_MAX` before allocating.
@@ -74,6 +77,11 @@ Discard the destination on failure. The disjoint, nonwrapping ranges imply
 that the capacity fits a signed `ptrdiff_t` on every target (see `cap_bound`
 in [Regression.lean](lean/VB64/Regression.lean)).
 
+**Base64url.** The `vb64url_*` functions use `-` and `_` in place of `+` and
+`/`, and no padding. Both capacities are exact: encoding `n` bytes writes
+`ceil(4n / 3)` characters, and decoding never writes past the length that
+valid input would produce. Input with `=`, `+` or `/` is rejected.
+
 ### Bindings
 
 - **[Go](go/vb64.go)** uses cgo. `Encode` and `Decode` check slice lengths
@@ -81,9 +89,10 @@ in [Regression.lean](lean/VB64/Regression.lean)).
   than `math.MaxInt`. `DecodedLenMax` gives the full decode capacity.
   `EncodeToString` and `DecodeString` allocate their results. Invalid input
   returns `ErrInvalid`, including CR and LF, which Go's standard decoder skips.
+  `EncodeURL`, `DecodeURL` and their string forms match `base64.RawURLEncoding`.
 - **[Python](python/README.md)** accepts contiguous bytes-like buffers and,
   on decode, ASCII strings. Invalid Base64 raises `vb64.Error`, a subclass of
-  `binascii.Error`. At 64 KiB or more, the extension releases the GIL only for
+  `binascii.Error`. `encode_url` and `decode_url` handle base64url. At 64 KiB or more, the extension releases the GIL only for
   exact `bytes` objects and ASCII strings on decode. A read-only view can still
   have a writable alias. The extension requires the GIL. Synchronize native
   writers separately or pass an immutable copy.
@@ -92,14 +101,22 @@ in [Regression.lean](lean/VB64/Regression.lean)).
 
 ### Specification and results
 
-[Spec.lean](lean/VB64/Spec.lean) defines padded RFC 4648 Base64 with the
-standard alphabet. It rejects malformed length, invalid characters, misplaced
-padding and nonzero discarded bits. [SpecProofs.lean](lean/VB64/SpecProofs.lean)
-proves both directions.
+[Spec.lean](lean/VB64/Spec.lean) defines strict RFC 4648 Base64. The alphabet
+and the padding are independent choices. `Alphabet` is `std` or `url`, and
+`encodeRaw` and `decodeRaw` are `encode` and `decode` without padding. All of
+them reject malformed length, invalid characters and nonzero discarded bits.
+[SpecProofs.lean](lean/VB64/SpecProofs.lean) proves both directions.
 
 - `decode_encode` gives `decode (encode x) = some x` for every byte string.
 - `encode_decode` gives `decode y = some x → encode x = y`. Consequently,
   `decode_injective` rules out two distinct accepted encodings of the same bytes.
+- `decodeRaw_encodeRaw`, `encodeRaw_decodeRaw` and `decodeRaw_injective` say the
+  same without padding.
+
+The programs and theorems take the alphabet as an instance argument, so each
+routine is proven for all four combinations. [Emit.lean](lean/Emit.lean)
+generates two of them: standard with padding as `vb64_*`, and URL-safe without
+as `vb64url_*`.
 
 [Machine.lean](lean/VB64/Machine.lean) defines `Isa.Exec p s u t` for a
 program `p` that starts in `s`, ends in `u` and produces observation trace `t`.
@@ -166,8 +183,10 @@ the next iteration or tail.
 | x86-64 SSSE3 | 28 | 24 | 32 |
 | i686 SSSE3 | 16 | 12 | 16 |
 
-Decode reserves the last four characters for padding and trailing-bit checks.
-The minimum includes that reservation.
+Padded decoding reserves the last four characters for padding and trailing-bit
+checks. The minimum includes that reservation. Unpadded decoding reserves
+nothing, so subtract 4 from each minimum. It then handles 0 to 3 leftover
+characters separately.
 
 | Decode path | Minimum bytes remaining | Input consumed | Output written |
 | --- | ---: | ---: | ---: |
@@ -192,8 +211,10 @@ output length and raises exceptions.
 ## Target guide
 
 All four targets require little-endian byte order. Each symbol suffix
-identifies an encoder and decoder pair. Inside a namespace, append
-`_correct`, `_ct`, `_abi` or `_safe` to a routine name to find its theorem. ARMv7 uses the `Armv7` suffix
+identifies an encoder and decoder pair, for both `vb64_` and `vb64url_`. The
+Lean name of a `vb64url_` routine adds `Raw`, as in `encodeRaw` or
+`decodeRawAvx2`. Inside a namespace, append `_correct`, `_ct`, `_abi` or
+`_safe` to a routine name to find its theorem. ARMv7 uses the `Armv7` suffix
 only for the first three families. For example, the decoder has
 `decodeArmv7_correct` and `decode_safe`.
 
@@ -293,7 +314,7 @@ a preserved link register.
 | Environment | The caller provides mapped buffers, stack, executable code and a valid return target. Literal pools are separate immutable data in Lean. Real alignment, placement and separation from writable regions are assumptions. |
 | Runtime | The ABI, CPU feature checks, C glue and bindings agree with the model. The trace results do not bound instruction latency or speculative execution. |
 
-Lean's kernel checks the proofs. The 16 routine `*_safe` proofs use only
+Lean's kernel checks the proofs. The 32 routine `*_safe` proofs use only
 `propext`, `Classical.choice` and `Quot.sound`. Some functional proofs and
 the x86 call proofs that reuse them depend on compiled `bv_decide` LRAT
 checking, visible as `_native.bv_decide.ax_*`. This adds the Lean compiler to
@@ -407,7 +428,8 @@ module is in a subfolder. `make dist` builds the archive for one platform.
 
 - [The C suite](tests/test.c) checks RFC vectors, malformed input, 20,000
   randomized and boundary cases with corruptions, and all 256 byte values
-  substituted at each position of two eight-byte templates. Read-only source
+  substituted at each position of two eight-byte templates. It runs once for
+  each form of Base64. Read-only source
   pages catch writes even if they restore the original value. Guard pages
   catch accesses past either buffer. On DIT hardware the suite also checks
   restoration from both initial settings and exercises plain NEON. On x86-64

@@ -6,7 +6,11 @@ import VB64.DecodeShared
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 
+set_option linter.unusedSectionVars false
+
 namespace VB64.Arm32
+
+variable [A : Alphabet]
 open Instr
 
 /-! ## Lane lemmas -/
@@ -18,10 +22,10 @@ def laneVal (c : Byte) : Byte :=
   tbl32 (dT 8) (dT 9) (dT 10) (dT 11) (c - 43 - 32 - 32)
     (tbl32 (dT 4) (dT 5) (dT 6) (dT 7) (c - 43 - 32) (tbl32 (dT 0) (dT 1) (dT 2) (dT 3) (c - 43) 255))
 
-theorem laneVal_ok : ∀ c : Byte, qok c = true → laneVal c = (qval c).setWidth 8 := by decide
-theorem laneVal_bad : ∀ c : Byte, qok c = false → laneVal c = 255 := by decide
-theorem laneVal_msb : ∀ c : Byte, (laneVal c).msb = !qok c := by decide
-theorem laneVal_A : laneVal 65 = 0 := by decide
+theorem laneVal_ok : ∀ c : Byte, qok c = true → laneVal c = (qval c).setWidth 8 := by decide_alphabet
+theorem laneVal_bad : ∀ c : Byte, qok c = false → laneVal c = 255 := by decide_alphabet
+theorem laneVal_msb : ∀ c : Byte, (laneVal c).msb = !qok c := by decide_alphabet
+theorem laneVal_A : laneVal 65 = 0 := by decide_alphabet
 
 /-- The three bytes the code produces from four chars. -/
 def quadOut (c0 c1 c2 c3 : Byte) : List Byte :=

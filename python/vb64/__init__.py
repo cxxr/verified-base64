@@ -4,6 +4,6 @@ The branch and address proofs cover the modeled assembly. Python decoding
 branches on validity and output length. Keep input stable during each call.
 """
 
-from ._vb64 import Error, decode, encode, impl
+from ._vb64 import Error, decode, decode_url, encode, encode_url, impl
 
-__all__ = ["Error", "decode", "encode", "impl"]
+__all__ = ["Error", "decode", "decode_url", "encode", "encode_url", "impl"]

@@ -9,14 +9,17 @@ set_option linter.unusedSimpArgs false
 namespace VB64.X86
 open Instr
 
+variable [A : Alphabet]
+
 /-! ## Scalar: one sextet -/
 
 /-- What `encMap` computes from a sextet in rcx. -/
 def encX (w : BitVec 64) : BitVec 64 :=
   w + (((25 - w).sshiftRight 63 &&& 6) - ((51 - w).sshiftRight 63 &&& 75) -
-    ((61 - w).sshiftRight 63 &&& 15) + ((62 - w).sshiftRight 63 &&& 3)) + 65
+    ((61 - w).sshiftRight 63 &&& BitVec.ofNat 64 (58 - char62)) +
+    ((62 - w).sshiftRight 63 &&& BitVec.ofNat 64 (char63 - char62 - 1))) + 65
 
-theorem enc6_eq_encX : ∀ v : BitVec 6, enc6 v = (encX (v.setWidth 64)).extractLsb' 0 8 := by decide
+theorem enc6_eq_encX : ∀ v : BitVec 6, enc6 v = (encX (v.setWidth 64)).extractLsb' 0 8 := by decide_alphabet
 
 theorem encMap_rcx (s : State) : (isa.runBlock encMap s).r rcx = encX (s.r rcx) := by
   simp only [encMap]; rsimp; simp only [rcx, r10, r11]
@@ -103,10 +106,10 @@ structure EncStep (c : Nat) (s s' : State) : Prop where
   r8 : s'.r r8 = s.r r8
   xk : ∀ k : X, 7 ≤ k.val → s'.x k = s.x k
 
-/-- The tails write one final quad and leave rsi, rdx alone. -/
-structure TailStep (c : Nat) (s s' : State) : Prop where
-  mem : s'.mem = s.mem.write (s.r rdi) (VB64.encode (s.mem.read (s.r rsi) c))
-  rdi : s'.r rdi = s.r rdi + BitVec.ofNat 64 ((c + 2) / 3 * 4)
+/-- The tails write one final group and leave rsi, rdx alone. -/
+structure TailStep (pad : Bool) (c : Nat) (s s' : State) : Prop where
+  mem : s'.mem = s.mem.write (s.r rdi) (enc pad (s.mem.read (s.r rsi) c))
+  rdi : s'.r rdi = s.r rdi + BitVec.ofNat 64 (encCap pad c)
   r8 : s'.r r8 = s.r r8
   xk : ∀ k : X, 7 ≤ k.val → s'.x k = s.x k
 
@@ -260,7 +263,7 @@ theorem encTail1_eq : encTail1 = load1 ++ sextets2 ++ tail1Fin := by
 theorem encTail2_eq : encTail2 = load2 ++ sextets3 ++ tail2Fin := by
   simp [encTail2, load2, sextets3, tail2Fin]
 
-theorem tail1_step (s : State) : TailStep 1 s (isa.runBlock encTail1 s) := by
+theorem tail1_step (s : State) : TailStep true 1 s (isa.runBlock encTail1 s) := by
   rw [encTail1_eq, Isa.runBlock_append, Isa.runBlock_append]
   have l0 := load1_rax s
   have lm := mem_block (is := load1) (by frame_tac) s
@@ -275,14 +278,15 @@ theorem tail1_step (s : State) : TailStep 1 s (isa.runBlock encTail1 s) := by
   have e8 : s2.r r8 = s.r r8 := by rw [rr _ (by decide), lr _ (by decide)]
   have d1 : s1.r rdi = s.r rdi := lr _ (by decide)
   refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [tail1Fin_mem, e7, m, d1, lm, l0, Mem.read1, write_snoc _ _ _ _ 2 rfl (by simp),
+  · show _ = s.mem.write (s.r rdi) (VB64.encode _)
+    rw [tail1Fin_mem, e7, m, d1, lm, l0, Mem.read1, write_snoc _ _ _ _ 2 rfl (by simp),
       write_snoc _ _ _ _ 3 rfl (by simp), add_ofNat_zero, ← group1]
     simp only [ib, add_ofNat_zero, List.cons_append, List.nil_append]
-  · rw [tail1Fin_rdi, e7]
+  · rw [tail1Fin_rdi, e7]; rfl
   · rw [r_block [rcx, rdi] (is := tail1Fin) (by decide) _ _ (by decide), e8]
   · intro k hk; rw [x_block_all (is := tail1Fin) (by decide), xx, lx]
 
-theorem tail2_step (s : State) : TailStep 2 s (isa.runBlock encTail2 s) := by
+theorem tail2_step (s : State) : TailStep true 2 s (isa.runBlock encTail2 s) := by
   rw [encTail2_eq, Isa.runBlock_append, Isa.runBlock_append]
   have l0 := load2_rax s
   have lm := mem_block (is := load2) (by frame_tac) s
@@ -297,12 +301,93 @@ theorem tail2_step (s : State) : TailStep 2 s (isa.runBlock encTail2 s) := by
   have e8 : s2.r r8 = s.r r8 := by rw [rr _ (by decide), lr _ (by decide)]
   have d1 : s1.r rdi = s.r rdi := lr _ (by decide)
   refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [tail2Fin_mem, e7, m, d1, lm, l0, Mem.read2, write_snoc _ _ _ _ 3 rfl (by simp),
+  · show _ = s.mem.write (s.r rdi) (VB64.encode _)
+    rw [tail2Fin_mem, e7, m, d1, lm, l0, Mem.read2, write_snoc _ _ _ _ 3 rfl (by simp),
       add_ofNat_zero, ← group2]
     simp only [ib, add_ofNat_zero, List.cons_append, List.nil_append]
-  · rw [tail2Fin_rdi, e7]
+  · rw [tail2Fin_rdi, e7]; rfl
   · rw [r_block [rcx, rdi] (is := tail2Fin) (by decide) _ _ (by decide), e8]
   · intro k hk; rw [x_block_all (is := tail2Fin) (by decide), xx, lx]
+
+/-! ### Without padding -/
+
+theorem encTail1Raw_eq : encTail1Raw = load1 ++ sextets2 ++ [addi rdi 2] := by
+  simp [encTail1Raw, load1, sextets2]
+theorem encTail2Raw_eq : encTail2Raw = load2 ++ sextets3 ++ [addi rdi 3] := by
+  simp [encTail2Raw, load2, sextets3]
+
+theorem addi_rdi (k : Nat) (t : State) : (isa.runBlock [addi rdi k] t).r rdi = t.r rdi + BitVec.ofNat 64 k := by
+  rsimp; simp [rdi]
+
+theorem raw2 (a b : Byte) :
+    [enc6 ((((a.zeroExtend 64 <<< 16) ||| (b.zeroExtend 64 <<< 8)) >>> 18).setWidth 6),
+     enc6 ((((a.zeroExtend 64 <<< 16) ||| (b.zeroExtend 64 <<< 8)) >>> 12).setWidth 6),
+     enc6 ((((a.zeroExtend 64 <<< 16) ||| (b.zeroExtend 64 <<< 8)) >>> 6).setWidth 6)] =
+      VB64.encodeRaw [a, b] := by
+  have := group2 a b
+  simp only [VB64.encode, encodeGroup, List.take_succ_cons, List.take_zero, List.cons_append, List.nil_append,
+    List.cons.injEq] at this
+  simp only [VB64.encodeRaw, encodeGroup, List.take_succ_cons, List.take_zero, List.cons.injEq, and_true]
+  exact ⟨this.1, this.2.1, this.2.2.1⟩
+
+theorem raw1 (a : Byte) :
+    [enc6 ((a.zeroExtend 64 <<< 16 >>> 18).setWidth 6), enc6 ((a.zeroExtend 64 <<< 16 >>> 12).setWidth 6)] =
+      VB64.encodeRaw [a] := by
+  have := group1 a
+  simp only [VB64.encode, encodeGroup, List.take_succ_cons, List.take_zero, List.cons_append, List.nil_append,
+    List.cons.injEq] at this
+  simp only [VB64.encodeRaw, encodeGroup, List.take_succ_cons, List.take_zero, List.cons.injEq, and_true]
+  exact ⟨this.1, this.2.1⟩
+
+theorem raw1_step (s : State) : TailStep false 1 s (isa.runBlock encTail1Raw s) := by
+  rw [encTail1Raw_eq, Isa.runBlock_append, Isa.runBlock_append]
+  have l0 := load1_rax s
+  have lm := mem_block (is := load1) (by frame_tac) s
+  have lr := fun r hr => r_block [rax, rcx] (is := load1) (by frame_tac) s r hr
+  have lx := x_block_all (is := load1) (by frame_tac) s
+  generalize isa.runBlock load1 s = s1 at l0 lm lr lx
+  have m := sextets2_mem s1
+  have rr := fun r hr => sextets2_r s1 r hr
+  have xx := sextets2_x s1
+  generalize isa.runBlock sextets2 s1 = s2 at m rr xx
+  have e7 : s2.r rdi = s.r rdi := by rw [rr _ (by decide), lr _ (by decide)]
+  have e8 : s2.r r8 = s.r r8 := by rw [rr _ (by decide), lr _ (by decide)]
+  have d1 : s1.r rdi = s.r rdi := lr _ (by decide)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · show _ = s.mem.write (s.r rdi) (VB64.encodeRaw _)
+    rw [mem_block (is := [addi rdi 2]) (by decide), m, d1, lm, l0, Mem.read1, ← raw1]
+  · rw [addi_rdi, e7]; rfl
+  · rw [r_block [rdi] (is := [addi rdi 2]) (by decide) _ _ (by decide), e8]
+  · intro k hk; rw [x_block_all (is := [addi rdi 2]) (by decide), xx, lx]
+
+theorem raw2_step (s : State) : TailStep false 2 s (isa.runBlock encTail2Raw s) := by
+  rw [encTail2Raw_eq, Isa.runBlock_append, Isa.runBlock_append]
+  have l0 := load2_rax s
+  have lm := mem_block (is := load2) (by frame_tac) s
+  have lr := fun r hr => r_block [rax, rcx] (is := load2) (by frame_tac) s r hr
+  have lx := x_block_all (is := load2) (by frame_tac) s
+  generalize isa.runBlock load2 s = s1 at l0 lm lr lx
+  have m := sextets3_mem s1
+  have rr := fun r hr => sextets3_r s1 r hr
+  have xx := sextets3_x s1
+  generalize isa.runBlock sextets3 s1 = s2 at m rr xx
+  have e7 : s2.r rdi = s.r rdi := by rw [rr _ (by decide), lr _ (by decide)]
+  have e8 : s2.r r8 = s.r r8 := by rw [rr _ (by decide), lr _ (by decide)]
+  have d1 : s1.r rdi = s.r rdi := lr _ (by decide)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · show _ = s.mem.write (s.r rdi) (VB64.encodeRaw _)
+    rw [mem_block (is := [addi rdi 3]) (by decide), m, d1, lm, l0, Mem.read2, ← raw2]
+  · rw [addi_rdi, e7]; rfl
+  · rw [r_block [rdi] (is := [addi rdi 3]) (by decide) _ _ (by decide), e8]
+  · intro k hk; rw [x_block_all (is := [addi rdi 3]) (by decide), xx, lx]
+
+theorem tail_step (pad : Bool) (r : Nat) (hr : r = 1 ∨ r = 2) (s : State) :
+    TailStep pad r s (isa.runBlock (encTail pad r) s) := by
+  rcases hr with rfl | rfl <;> cases pad
+  · exact raw1_step s
+  · exact tail1_step s
+  · exact raw2_step s
+  · exact tail2_step s
 
 /-! ## The SSSE3 block -/
 
@@ -334,7 +419,7 @@ def encMapB (a : Byte) : Byte :=
   a + lutAt ((if (51 : Byte) ≤ a then a - 51 else 0) |||
     ((if a.slt 26 then 0xFF else 0) &&& 13))
 
-theorem encMapB_enc6 : ∀ v : BitVec 6, encMapB (v.setWidth 8) = enc6 v := by decide
+theorem encMapB_enc6 : ∀ v : BitVec 6, encMapB (v.setWidth 8) = enc6 v := by decide_alphabet
 
 /-- The whole `encSse` data path, written as the instructions compute it. -/
 def encCore (v : V) : V :=

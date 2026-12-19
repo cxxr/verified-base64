@@ -1,6 +1,7 @@
 import VB64.Spec
 import VB64.SpecProofs
 import VB64.Machine
+import VB64.Alphabet
 import VB64.Arm.Isa
 import VB64.Arm.Code
 import VB64.X86.Isa
@@ -15,6 +16,7 @@ import VB64.Arm.EncodeMain
 import VB64.Arm.DecodeProof
 import VB64.Arm.DecodeLast
 import VB64.Arm.DecodeMain
+import VB64.Arm.DecodeRaw
 import VB64.Arm.Dit
 import VB64.X86.Lemmas
 import VB64.X86.Vec
@@ -26,6 +28,7 @@ import VB64.X86.DecodeLast
 import VB64.X86.DecodeMain
 import VB64.X86.Avx
 import VB64.X86.DecodeAvx
+import VB64.X86.DecodeRaw
 import VB64.Arm32.Mem
 import VB64.Arm32.Isa
 import VB64.Arm32.Code
@@ -37,6 +40,7 @@ import VB64.Arm32.EncodeMain
 import VB64.Arm32.DecodeProof
 import VB64.Arm32.DecodeLast
 import VB64.Arm32.DecodeMain
+import VB64.Arm32.DecodeRaw
 import VB64.X86_32.Mem
 import VB64.X86_32.Isa
 import VB64.X86_32.Code
@@ -50,6 +54,7 @@ import VB64.X86_32.DecodeProof
 import VB64.X86_32.DecodeSse
 import VB64.X86_32.DecodeLast
 import VB64.X86_32.DecodeMain
+import VB64.X86_32.DecodeRaw
 import VB64.X86_32.Abi
 import VB64.Arm.Memory
 import VB64.Arm32.Memory

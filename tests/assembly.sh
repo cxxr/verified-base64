@@ -1,5 +1,5 @@
 #!/bin/sh
-# Check both enable sites and reject big-endian Arm and 32-bit Windows builds.
+# Check all four enable sites and reject big-endian Arm and 32-bit Windows builds.
 set -eu
 
 awk '
@@ -8,7 +8,7 @@ awk '
     if (getline <= 0 || $1 != "isb") exit 1
     ++count
   }
-  END { if (count != 2) exit 1 }
+  END { if (count != 4) exit 1 }
 ' asm/aarch64.S || { echo "missing DIT enable barrier" >&2; exit 1; }
 
 check_rejection() {

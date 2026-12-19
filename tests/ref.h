@@ -1,6 +1,7 @@
 /* Straightforward reference implementation used only by the tests. */
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const char REF_ALPHA[] =
@@ -49,4 +50,27 @@ static ptrdiff_t ref_decode(uint8_t *out, const uint8_t *in, size_t n) {
     if (pads < 1) out[o++] = w;
   }
   return (ptrdiff_t)o;
+}
+
+/* Base64url without padding, by translation to the padded standard form. */
+static size_t ref_url_encode(uint8_t *out, const uint8_t *in, size_t n) {
+  size_t len = ref_encode(out, in, n);
+  while (len && out[len - 1] == '=') len--;
+  for (size_t i = 0; i < len; i++) out[i] = out[i] == '+' ? '-' : out[i] == '/' ? '_' : out[i];
+  return len;
+}
+
+/* Needs n + 2 bytes at out. */
+static ptrdiff_t ref_url_decode(uint8_t *out, const uint8_t *in, size_t n) {
+  uint8_t *text = malloc(n + 3);
+  size_t len = n;
+  int ok = n % 4 != 1;
+  for (size_t i = 0; i < n; i++) {
+    ok &= in[i] != '+' && in[i] != '/' && in[i] != '=';
+    text[i] = in[i] == '-' ? '+' : in[i] == '_' ? '/' : in[i];
+  }
+  while (len % 4) text[len++] = '=';
+  ptrdiff_t got = ok ? ref_decode(out, text, len) : -1;
+  free(text);
+  return got;
 }

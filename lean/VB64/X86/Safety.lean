@@ -1,4 +1,5 @@
 import VB64.X86.Code
+import VB64.SpecProofs
 
 /-!
 # x86-64: constant time and ABI
@@ -92,33 +93,65 @@ theorem pubOf_eq_of {s₁ s₂ : State} (h : pubRegsEq s₁ s₂) : pubOf s₁ =
   · subst c; simp [h7]
   simp [a, b, c]
 
-theorem encodeSsse3_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec encodeSsse3 s₁ s₁' t₁)
-    (e₂ : isa.Exec encodeSsse3 s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ :=
-  ctCert.noninterference_final (by decide) (by decide) e₁ e₂ (pubOf_eq_of h)
+section
+set_option maxRecDepth 100000
+variable [Alphabet]
 
-set_option maxRecDepth 100000 in
+theorem encodeSsse3With_ct (pad : Bool) {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec (encodeSsse3With pad) s₁ s₁' t₁)
+    (e₂ : isa.Exec (encodeSsse3With pad) s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ :=
+  ctCert.noninterference_final (by cases pad <;> decide_alphabet) (by decide) e₁ e₂ (pubOf_eq_of h)
+
+theorem encodeSsse3_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec encodeSsse3 s₁ s₁' t₁)
+    (e₂ : isa.Exec encodeSsse3 s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ := encodeSsse3With_ct true e₁ e₂ h
+
 theorem decodeSsse3_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec decodeSsse3 s₁ s₁' t₁)
     (e₂ : isa.Exec decodeSsse3 s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ :=
-  ctCert.noninterference_final (by decide) (by decide) e₁ e₂ (pubOf_eq_of h)
+  ctCert.noninterference_final (by decide_alphabet) (by decide) e₁ e₂ (pubOf_eq_of h)
 
-set_option maxRecDepth 100000 in
+theorem encodeRawSsse3_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec encodeRawSsse3 s₁ s₁' t₁)
+    (e₂ : isa.Exec encodeRawSsse3 s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ := encodeSsse3With_ct false e₁ e₂ h
+
+theorem decodeRawSsse3_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec decodeRawSsse3 s₁ s₁' t₁)
+    (e₂ : isa.Exec decodeRawSsse3 s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ :=
+  ctCert.noninterference_final (by decide_alphabet) (by decide) e₁ e₂ (pubOf_eq_of h)
+
+theorem encodeAvx2With_ct (pad : Bool) {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec (encodeAvx2With pad) s₁ s₁' t₁)
+    (e₂ : isa.Exec (encodeAvx2With pad) s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ :=
+  ctCert.noninterference_final (by cases pad <;> decide_alphabet) (by decide) e₁ e₂ (pubOf_eq_of h)
+
 theorem encodeAvx2_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec encodeAvx2 s₁ s₁' t₁)
-    (e₂ : isa.Exec encodeAvx2 s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ :=
-  ctCert.noninterference_final (by decide) (by decide) e₁ e₂ (pubOf_eq_of h)
+    (e₂ : isa.Exec encodeAvx2 s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ := encodeAvx2With_ct true e₁ e₂ h
 
-set_option maxRecDepth 100000 in
 theorem decodeAvx2_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec decodeAvx2 s₁ s₁' t₁)
     (e₂ : isa.Exec decodeAvx2 s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ :=
-  ctCert.noninterference_final (by decide) (by decide) e₁ e₂ (pubOf_eq_of h)
+  ctCert.noninterference_final (by decide_alphabet) (by decide) e₁ e₂ (pubOf_eq_of h)
+
+theorem encodeRawAvx2_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec encodeRawAvx2 s₁ s₁' t₁)
+    (e₂ : isa.Exec encodeRawAvx2 s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ := encodeAvx2With_ct false e₁ e₂ h
+
+theorem decodeRawAvx2_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec decodeRawAvx2 s₁ s₁' t₁)
+    (e₂ : isa.Exec decodeRawAvx2 s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ :=
+  ctCert.noninterference_final (by decide_alphabet) (by decide) e₁ e₂ (pubOf_eq_of h)
+
+theorem encodeScalarWith_ct (pad : Bool) {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec (encodeScalarWith pad) s₁ s₁' t₁)
+    (e₂ : isa.Exec (encodeScalarWith pad) s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ :=
+  ctCert.noninterference_final (by cases pad <;> decide_alphabet) (by decide) e₁ e₂ (pubOf_eq_of h)
 
 theorem encodeScalar_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec encodeScalar s₁ s₁' t₁)
-    (e₂ : isa.Exec encodeScalar s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ :=
-  ctCert.noninterference_final (by decide) (by decide) e₁ e₂ (pubOf_eq_of h)
+    (e₂ : isa.Exec encodeScalar s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ := encodeScalarWith_ct true e₁ e₂ h
 
-set_option maxRecDepth 100000 in
 theorem decodeScalar_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec decodeScalar s₁ s₁' t₁)
     (e₂ : isa.Exec decodeScalar s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ :=
-  ctCert.noninterference_final (by decide) (by decide) e₁ e₂ (pubOf_eq_of h)
+  ctCert.noninterference_final (by decide_alphabet) (by decide) e₁ e₂ (pubOf_eq_of h)
+
+theorem encodeRawScalar_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec encodeRawScalar s₁ s₁' t₁)
+    (e₂ : isa.Exec encodeRawScalar s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ := encodeScalarWith_ct false e₁ e₂ h
+
+theorem decodeRawScalar_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec decodeRawScalar s₁ s₁' t₁)
+    (e₂ : isa.Exec decodeRawScalar s₂ s₂' t₂) (h : pubRegsEq s₁ s₂) : t₁ = t₂ :=
+  ctCert.noninterference_final (by decide_alphabet) (by decide) e₁ e₂ (pubOf_eq_of h)
+
+end
 
 /-! ## ABI -/
 
@@ -150,22 +183,35 @@ theorem abiOK_sound : ∀ i, abiOK i = true → ∀ s, preserved (step i s) = pr
     intro hw; simp only [abiOK, hw] at hi; simp_all
   · rfl
 
-theorem encodeSsse3_abi {s s' t} (e : isa.Exec encodeSsse3 s s' t) : preserved s' = preserved s :=
-  isa.exec_preserves preserved abiOK abiOK_sound (by decide) e
-set_option maxRecDepth 100000 in
-theorem decodeSsse3_abi {s s' t} (e : isa.Exec decodeSsse3 s s' t) : preserved s' = preserved s :=
-  isa.exec_preserves preserved abiOK abiOK_sound (by decide) e
-theorem encodeScalar_abi {s s' t} (e : isa.Exec encodeScalar s s' t) : preserved s' = preserved s :=
-  isa.exec_preserves preserved abiOK abiOK_sound (by decide) e
-set_option maxRecDepth 100000 in
-theorem decodeScalar_abi {s s' t} (e : isa.Exec decodeScalar s s' t) : preserved s' = preserved s :=
-  isa.exec_preserves preserved abiOK abiOK_sound (by decide) e
+section
+set_option maxRecDepth 100000
+variable [Alphabet]
 
-set_option maxRecDepth 100000 in
+theorem encodeSsse3_abi {s s' t} (e : isa.Exec encodeSsse3 s s' t) : preserved s' = preserved s :=
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
+theorem decodeSsse3_abi {s s' t} (e : isa.Exec decodeSsse3 s s' t) : preserved s' = preserved s :=
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
+theorem encodeRawSsse3_abi {s s' t} (e : isa.Exec encodeRawSsse3 s s' t) : preserved s' = preserved s :=
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
+theorem decodeRawSsse3_abi {s s' t} (e : isa.Exec decodeRawSsse3 s s' t) : preserved s' = preserved s :=
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
 theorem encodeAvx2_abi {s s' t} (e : isa.Exec encodeAvx2 s s' t) : preserved s' = preserved s :=
-  isa.exec_preserves preserved abiOK abiOK_sound (by decide) e
-set_option maxRecDepth 100000 in
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
 theorem decodeAvx2_abi {s s' t} (e : isa.Exec decodeAvx2 s s' t) : preserved s' = preserved s :=
-  isa.exec_preserves preserved abiOK abiOK_sound (by decide) e
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
+theorem encodeRawAvx2_abi {s s' t} (e : isa.Exec encodeRawAvx2 s s' t) : preserved s' = preserved s :=
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
+theorem decodeRawAvx2_abi {s s' t} (e : isa.Exec decodeRawAvx2 s s' t) : preserved s' = preserved s :=
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
+theorem encodeScalar_abi {s s' t} (e : isa.Exec encodeScalar s s' t) : preserved s' = preserved s :=
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
+theorem decodeScalar_abi {s s' t} (e : isa.Exec decodeScalar s s' t) : preserved s' = preserved s :=
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
+theorem encodeRawScalar_abi {s s' t} (e : isa.Exec encodeRawScalar s s' t) : preserved s' = preserved s :=
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
+theorem decodeRawScalar_abi {s s' t} (e : isa.Exec decodeRawScalar s s' t) : preserved s' = preserved s :=
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
+
+end
 
 end VB64.X86

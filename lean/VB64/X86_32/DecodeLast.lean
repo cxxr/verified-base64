@@ -9,6 +9,8 @@ set_option linter.unusedSimpArgs false
 namespace VB64.X86_32
 open Instr
 
+variable [A : Alphabet]
+
 def np3 (c3 : Byte) : BitVec 32 := (0 - (c3.zeroExtend 32 ^^^ 61)).sshiftRight 31
 def np23 (c2 c3 : Byte) : BitVec 32 :=
   (0 - (((c3.zeroExtend 32 <<< 8) ||| c2.zeroExtend 32) ^^^ 0x3D3D)).sshiftRight 31
@@ -67,7 +69,8 @@ theorem decLast_split : decLast = [xor eax eax] ++ decChar 0 ++ decChar 1 ++ not
     decCharA 2 ++ notPad23 ++ acceptPad ++ flagErr ++ notPad3 ++ chkZero 3 ++
     decCharA 3 ++ notPad3 ++ acceptPad ++ flagErr ++ decStore ++
     notPad23 ++ movEax ++ notPad3 ++ lastTail := by
-  simp only [decLast, movEax, lastTail, List.append_assoc]
+  unfold decLast movEax lastTail
+  simp only [List.append_assoc]
 
 def xorEax : List Instr := [xor eax eax]
 theorem xorEax_eax (t : State) : (isa.runBlock xorEax t).r eax = 0 := by simp only [xorEax]; rsimp; simp [eax]
@@ -143,7 +146,8 @@ def lastPre : List Instr := xorEax ++ decChar 0 ++ decChar 1 ++ notPad23 ++ chkZ
 def lastPost : List Instr := notPad23 ++ movEax ++ notPad3 ++ lastTail
 
 theorem decLast_split3 : decLast = lastPre ++ decStore ++ lastPost := by
-  simp only [decLast, lastPre, lastPost, xorEax, movEax, lastTail, List.append_assoc]
+  unfold decLast lastPre lastPost xorEax movEax lastTail
+  simp only [List.append_assoc]
 
 set_option maxRecDepth 100000 in
 /-- The pad count the final quad leaves in ebx. It re-reads chars 2 and 3
@@ -152,9 +156,11 @@ theorem last_ebx (s : State) (hd : Disj (s.r edi) 3 (s.r esi) 4)
     (hw1 : (s.r edi).toNat + 3 ≤ 2 ^ 32) (hw2 : (s.r esi).toNat + 4 ≤ 2 ^ 32) :
     (isa.runBlock decLast s).r ebx = np3 (dchr s 3) + np23 (dchr s 2) (dchr s 3) + 2 := by
   rw [decLast_split3, Isa.runBlock_append, Isa.runBlock_append]
-  have tm : (isa.runBlock lastPre s).mem = s.mem := mem_block (by decide) s
-  have ti : (isa.runBlock lastPre s).r esi = s.r esi := r_block [eax, ecx, edx, ebx] (by decide) s esi (by decide)
-  have td : (isa.runBlock lastPre s).r edi = s.r edi := r_block [eax, ecx, edx, ebx] (by decide) s edi (by decide)
+  have tm : (isa.runBlock lastPre s).mem = s.mem := mem_block (by decide_alphabet) s
+  have ti : (isa.runBlock lastPre s).r esi = s.r esi :=
+    r_block [eax, ecx, edx, ebx] (by decide_alphabet) s esi (by decide)
+  have td : (isa.runBlock lastPre s).r edi = s.r edi :=
+    r_block [eax, ecx, edx, ebx] (by decide_alphabet) s edi (by decide)
   generalize isa.runBlock lastPre s = T at tm ti td
   have um := decStore_mem T
   have ui : (isa.runBlock decStore T).r esi = T.r esi := decStore_r T esi (by decide)

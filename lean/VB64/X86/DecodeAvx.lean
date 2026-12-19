@@ -10,23 +10,34 @@ set_option linter.unusedSimpArgs false
 namespace VB64.X86
 open Instr
 
-def decMidL : List (VOp × X × X) :=
+variable [A : Alphabet]
+
+def decMidIndex : List (VOp × X × X) :=
+  match A with
+  | .std => [(.movdqa, 4, 0), (.pcmpeqb, 4, 10), (.paddb, 4, 1)]
+  | .url => [(.movdqa, 4, 10), (.pcmpgtb, 4, 0), (.paddb, 4, 1)]
+
+def decMidA : List (VOp × X × X) :=
   [(.movdqa, 1, 0), (.psrld 4, 1, 1), (.pand, 1, 7),
    (.movdqa, 2, 0), (.pand, 2, 7),
    (.movdqa, 3, 8), (.pshufb, 3, 2),
    (.movdqa, 4, 9), (.pshufb, 4, 1),
-   (.pand, 3, 4), (.por, 6, 3),
-   (.movdqa, 4, 0), (.pcmpeqb, 4, 10), (.paddb, 4, 1),
-   (.movdqa, 5, 11), (.pshufb, 5, 4),
+   (.pand, 3, 4), (.por, 6, 3)]
+
+def decMidB : List (VOp × X × X) :=
+  [(.movdqa, 5, 11), (.pshufb, 5, 4),
    (.paddb, 0, 5),
    (.pmaddubsw, 0, 12), (.pmaddwd, 0, 13), (.pshufb, 0, 14)]
+
+def decMidL : List (VOp × X × X) := decMidA ++ decMidIndex ++ decMidB
 
 def dAvxLoad : List Instr := [vloadx 0 rsi 0, vinsert 0 rsi 16]
 def dAvxStore : List Instr := [vextract 1 0, vstoreq rdi 0 0, vstored2 rdi 8 0, vstoreq rdi 12 1, vstored2 rdi 20 1]
 def dAvxAdv : List Instr := [addi rsi 32, addi rdi 24, subi rdx 32]
 
-theorem decSsePre_eq : decSsePre = [loadu 0 rsi 0] ++ ofSse decMidL := rfl
-theorem decAvxBody_eq : decAvxBody = dAvxLoad ++ ofV256 decMidL ++ dAvxStore ++ dAvxAdv := rfl
+theorem decSsePre_eq : decSsePre = [loadu 0 rsi 0] ++ ofSse decMidL := by cases A <;> rfl
+theorem decAvxBody_eq : decAvxBody = dAvxLoad ++ ofV256 decMidL ++ dAvxStore ++ dAvxAdv := by
+  cases A <;> rfl
 
 theorem probe_load (f : X → V) (v : V) : loadV (probe f v) rsi 0 = v := by
   funext i; simp [loadV, probe]; congr 1; exact Fin.ext (Nat.mod_eq_of_lt i.isLt)
@@ -50,7 +61,7 @@ theorem decMid6 (f : X → V) (hR : DRegs (probe f (f 0))) :
   rw [decPre_probe, probe_load] at this
   exact this
 
-theorem decMid_frame' : ∀ k : X, 7 ≤ k.val → k ∉ vwrites decMidL := by decide
+theorem decMid_frame' : ∀ k : X, 7 ≤ k.val → k ∉ vwrites decMidL := by decide_alphabet
 
 theorem ne0_of_ge7 {k : X} (hk : 7 ≤ k.val) : k ≠ 0 := by rintro rfl; exact absurd hk (by decide)
 
@@ -203,9 +214,9 @@ theorem errOf_fold (s : State) : errOf (foldSt s) ↔ errA s := by
   show (∃ i, lane (· ||| ·) (s.x 6) (s.y 6) i ≠ 0) ↔ _
   exact por_ne _ _
 
-theorem avx_advance {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s₀) (hI : DecInv s₀ j W (foldSt s))
-    (hc : j + 32 + 4 ≤ (s₀.r rdx).toNat) (hS : DAvxStep s s') :
-    ∃ W', DecInv s₀ (j + 32) W' (foldSt s') := by
+theorem avx_advance {s₀ s s' : State} {j : Nat} {W : List Byte} {pad : Bool} {r : Nat} (hp : DecPre pad s₀) (hI : DecInv r s₀ j W (foldSt s))
+    (hc : j + 32 + r ≤ (s₀.r rdx).toNat) (hS : DAvxStep s s') :
+    ∃ W', DecInv r s₀ (j + 32) W' (foldSt s') := by
   have hn := (s₀.r rdx).isLt
   have hrd : s.mem.read (s.r rsi) 32 = ((dinp s₀).drop j).take 32 := dec_read (s := foldSt s) hp hI (by omega)
   have di : s.r rdi = s₀.r rdi + BitVec.ofNat 64 (j / 4 * 3) := hI.di
@@ -229,30 +240,31 @@ theorem avx_advance {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre s
   · rw [List.length_append, hI.wlen, hlen]; have := hI.mod4; omega
   · show s'.mem = _
     rw [hm, di, im, ← hI.wlen, Mem.write_append]
-    rw [hlen, hI.wlen]; have := hp.dst; have := hI.mod4; omega
+    rw [hlen, hI.wlen]; have := hp.dst; have := decCap_ge pad (s₀.r rdx).toNat; have := hI.mod4; omega
   · intro hall
     rw [VB64.all_take_add, Bool.and_eq_true] at hall
     rw [take_add_chunk, decodeBody_append _ _ (by simp; have := hI.mod4; omega), ← hI.wok hall.1,
       hok (by rw [hrd]; exact hall.2), hrd]
   · rw [errOf_fold, VB64.all_take_add, ← hrd, Bool.and_eq_false_iff, ← ie, hS.err]
 
-theorem davx_consts {s₀ s : State} (h : DecInv s₀ 0 [] s) :
-    DecInv s₀ 0 [] (foldSt (isa.runBlock decAvxConsts s)) ∧ DRegs (isa.runBlock decAvxConsts s) ∧
+theorem davx_consts {r : Nat} {s₀ s : State} (h : DecInv r s₀ 0 [] s) :
+    DecInv r s₀ 0 [] (foldSt (isa.runBlock decAvxConsts s)) ∧ DRegs (isa.runBlock decAvxConsts s) ∧
       DRegs (ySt (isa.runBlock decAvxConsts s)) := by
   have hz : ∀ i, s.x 6 i = 0 := by
     intro i
     exact Classical.byContradiction fun hne => by
       have := h.err.mp ⟨i, hne⟩
       simp at this
-  refine ⟨decInv_frame (s := s) (fun r => r_block (is := decAvxConsts) [] (by decide) s r (by simp))
-    (mem_block (is := decAvxConsts) (by decide) s) ?_ h, ?_, ?_⟩
+  refine ⟨decInv_frame (s := s) (s' := foldSt (isa.runBlock decAvxConsts s))
+    (fun r => r_block (is := decAvxConsts) [] (by decide_alphabet) s r (by simp))
+    (mem_block (is := decAvxConsts) (by decide_alphabet) s) ?_ h, ?_, ?_⟩
   · funext i
     simp [foldSt, vupd, decAvxConsts, Isa.runBlock, isa_step, step, vopF, lane, hz]
   · constructor <;> simp [decAvxConsts, Isa.runBlock, isa_step, step]
   · constructor <;> simp [decAvxConsts, Isa.runBlock, isa_step, step, ySt]
 
-theorem davx_fold {s₀ s : State} {j : Nat} {W : List Byte} (h : DecInv s₀ j W (foldSt s)) (hR : DRegs s) :
-    DecInv s₀ j W (isa.runBlock decAvxFold s) ∧ DRegs (isa.runBlock decAvxFold s) := by
+theorem davx_fold {s₀ s : State} {j : Nat} {W : List Byte} {r : Nat} (h : DecInv r s₀ j W (foldSt s)) (hR : DRegs s) :
+    DecInv r s₀ j W (isa.runBlock decAvxFold s) ∧ DRegs (isa.runBlock decAvxFold s) := by
   refine ⟨decInv_frame (s := foldSt s) (fun r => r_block [] (by decide) s r (by simp)) (mem_block (by decide) s) ?_ h,
     dregs_of (fun k hk => x_block [5, 6] (by decide) s k ?_) hR⟩
   · funext i
@@ -261,20 +273,20 @@ theorem davx_fold {s₀ s : State} {j : Nat} {W : List Byte} (h : DecInv s₀ j 
 
 /-- Functional correctness of `vb64_decode_avx2`, with the same guarantees
     as `decodeScalar_correct`. -/
-theorem decodeAvx2_correct (s₀ : State) (hp : DecPre s₀) :
+theorem decodeAvx2_correct (s₀ : State) (hp : DecPre true s₀) :
     isa.Terminates decodeAvx2 s₀ (fun s' =>
-      ∃ W : List Byte, W.length ≤ (s₀.r rdx).toNat / 4 * 3 ∧ s'.mem = s₀.mem.write (s₀.r rdi) W ∧
+      ∃ W : List Byte, W.length ≤ decCap true (s₀.r rdx).toNat ∧ s'.mem = s₀.mem.write (s₀.r rdi) W ∧
         match VB64.decode (s₀.mem.read (s₀.r rsi) (s₀.r rdx).toNat) with
         | some out => out <+: W ∧ s'.r rax = BitVec.ofNat 64 out.length
         | none => s'.r rax = BitVec.allOnes 64) := by
   have hn := (s₀.r rdx).isLt
   apply decodeWith_correct _ s₀ hp
   intro s₁ h₁
-  apply Isa.seq_rule (fun t => DecInv s₀ 0 [] (foldSt t) ∧ DRegs t ∧ DRegs (ySt t))
+  apply Isa.seq_rule (fun t => DecInv 4 s₀ 0 [] (foldSt t) ∧ DRegs t ∧ DRegs (ySt t))
     (Isa.block_rule (davx_consts h₁))
   rintro s₂ ⟨h₂, hR₂, hRy₂⟩
-  apply Isa.seq_rule (fun t => ∃ j W, DecInv s₀ j W (foldSt t) ∧ DRegs t)
-  · refine (Isa.while_rule (M := isa) (fun k t => (∃ W, DecInv s₀ (32 * k) W (foldSt t)) ∧ DRegs t ∧ DRegs (ySt t))
+  apply Isa.seq_rule (fun t => ∃ j W, DecInv 4 s₀ j W (foldSt t) ∧ DRegs t)
+  · refine (Isa.while_rule (M := isa) (fun k t => (∃ W, DecInv 4 s₀ (32 * k) W (foldSt t)) ∧ DRegs t ∧ DRegs (ySt t))
       ((s₀.r rdx).toNat + 1) ?_ ?_ 0 s₂ ⟨⟨[], by simpa using h₂⟩, hR₂, hRy₂⟩).mono ?_
     · rintro k s ⟨⟨W, hI⟩, -⟩ ht
       rw [test_geu (by omega) (by omega) (show s.r rdx = _ from hI.dx)] at ht; simp at ht; have := hI.le; omega
@@ -288,7 +300,7 @@ theorem decodeAvx2_correct (s₀ : State) (hp : DecPre s₀) :
         dregs_of (s := ySt s) (s' := ySt (isa.runBlock decAvxBody s)) (fun k hk => (hS.xk k hk).2) hRy⟩
     · rintro s ⟨k, ⟨⟨W, hk⟩, hR, -⟩, -⟩; exact ⟨_, _, hk, hR⟩
   rintro s₃ ⟨j, W, h₃, hR₃⟩
-  apply Isa.seq_rule (fun t => ∃ j W, DecInv s₀ j W t ∧ DRegs t)
+  apply Isa.seq_rule (fun t => ∃ j W, DecInv 4 s₀ j W t ∧ DRegs t)
     (Isa.block_rule ⟨j, W, davx_fold h₃ hR₃⟩)
   intro s h; exact dec_sse_part hp s h
 

@@ -9,6 +9,8 @@ below are proof fixtures only and are never emitted. -/
 namespace VB64.Arm.Regression
 open Instr Access
 
+variable [Alphabet]
+
 -- Read the first byte OUTSIDE src, store the same value, then run encode.
 def probeOps : List Instr :=
   [add 1 1 2, ldrb 5 1 0, strb 5 1 0, sub 1 1 2]
@@ -42,9 +44,9 @@ theorem probe_trace (s : State) :
     isa.blockLeak probeOps s = [.addr (s.x 1 + s.x 2), .addr (s.x 1 + s.x 2)] := by
   simp [probeOps, Isa.blockLeak, isa, step, State.setX, leak]
 
-theorem probe_correct (s₀ : State) (hp : EncPre s₀) :
+theorem probe_correct (s₀ : State) (hp : EncPre true s₀) :
     isa.Terminates probe s₀ (fun s' =>
-      s'.x 0 = BitVec.ofNat 64 (encLen (s₀.x 2).toNat) ∧
+      s'.x 0 = BitVec.ofNat 64 (encCap true (s₀.x 2).toNat) ∧
       s'.mem = s₀.mem.write (s₀.x 0) (VB64.encode (s₀.mem.read (s₀.x 1) (s₀.x 2).toNat))) := by
   apply Isa.seq_rule (· = isa.runBlock probeOps s₀) (Isa.block_rule rfl)
   rintro _ rfl
@@ -65,16 +67,16 @@ theorem probe_ct {s₁ s₂ s₁' s₂' t₁ t₂}
   rw [ht, encode_ct eb ed (fun _ hr => pub_eq hp (by exact decide_eq_true hr))]
 
 theorem probe_abi {s s' t} (e : isa.Exec probe s s' t) : preserved s' = preserved s :=
-  isa.exec_preserves preserved abiOK abiOK_sound (by decide) e
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
 
-theorem probe_keepsDit : isa.progAll keepsDit probe = true := by decide
+theorem probe_keepsDit : isa.progAll keepsDit probe = true := by decide_alphabet
 
 -- Same out-of-bounds prefix under the decoder statement.
 def probeDecode : P := .seq (.block probeOps) decode
 
-theorem probeDecode_correct (s₀ : State) (hp : DecPre s₀) :
+theorem probeDecode_correct (s₀ : State) (hp : DecPre true s₀) :
     isa.Terminates probeDecode s₀ (fun s' =>
-      ∃ W : List Byte, W.length ≤ (s₀.x 2).toNat / 4 * 3 ∧ s'.mem = s₀.mem.write (s₀.x 0) W ∧
+      ∃ W : List Byte, W.length ≤ decCap true (s₀.x 2).toNat ∧ s'.mem = s₀.mem.write (s₀.x 0) W ∧
         match VB64.decode (s₀.mem.read (s₀.x 1) (s₀.x 2).toNat) with
         | some out => out <+: W ∧ s'.x 0 = BitVec.ofNat 64 out.length
         | none => s'.x 0 = BitVec.allOnes 64) := by
@@ -95,7 +97,7 @@ theorem probeDecode_ct {s₁ s₂ s₁' s₂' t₁ t₂}
   rw [ht, decode_ct eb ed (fun _ hr => pub_eq hp (by exact decide_eq_true hr))]
 
 theorem probeDecode_abi {s s' t} (e : isa.Exec probeDecode s s' t) : preserved s' = preserved s :=
-  isa.exec_preserves preserved abiOK abiOK_sound (by decide) e
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
 
 -- Both original contracts allow this caller. Neither checked execution
 -- may perform the extra read. The same-byte store alone also fails.
@@ -105,8 +107,8 @@ def one : State where
   mem := fun _ => 0
   dit := false
 
-example : EncPre one := by constructor <;> decide
-example : DecPre one := by constructor <;> decide
+example : EncPre true one := by constructor <;> decide
+example : DecPre true one := by constructor <;> decide
 
 theorem probe_rejected (cap : Nat → Nat) (p : P) {u t} :
     ¬ isa.Checked (access.allowed (access.buffers one cap)) (.seq (.block probeOps) p) one u t := by
@@ -120,12 +122,12 @@ theorem probe_rejected (cap : Nat → Nat) (p : P) {u t} :
       simp [Access.Model.allowed, Access.Model.buffers, Access.Model.left, access,
         footprint, Span.fits, one, step, State.setX] at hread
 
-example {u t} : ¬ isa.Checked (access.allowed (access.buffers one encoded)) probe one u t :=
-  probe_rejected encoded encode
-example {u t} : ¬ isa.Checked (access.allowed (access.buffers one decoded)) probeDecode one u t :=
-  probe_rejected decoded decode
+example {u t} : ¬ isa.Checked (access.allowed (access.buffers one (encCap true))) probe one u t :=
+  probe_rejected (encCap true) encode
+example {u t} : ¬ isa.Checked (access.allowed (access.buffers one (decCap true))) probeDecode one u t :=
+  probe_rejected (decCap true) decode
 
-example : ¬ access.allowed (access.buffers one encoded) (.strb 5 1 0)
+example : ¬ access.allowed (access.buffers one (encCap true)) (.strb 5 1 0)
     (step (.ldrb 5 1 0) (step (.add 1 1 2) one)) := by
   change ¬ (8192 ≤ 4097 ∧ _)
   exact fun h => (by decide : ¬ 8192 ≤ 4097) h.1
@@ -138,6 +140,8 @@ end VB64.Arm.Regression
 
 namespace VB64.X86.Regression
 open Access
+
+attribute [local instance] Alphabet.std
 -- Deliberately bad caller. Set RDI = RSP. The return word is 0x400000.
 def aliasState : State where
   r := fun i => if i = rsi then 0x2000 else if i = rdx then 6 else
@@ -149,7 +153,7 @@ def aliasState : State where
 def retSlot (s : State) : BitVec 64 :=
   ofLeBytes 64 (s.mem.read (s.r 4) 8)
 
-theorem allowed : EncPre aliasState := by constructor <;> decide
+theorem allowed : EncPre true aliasState := by constructor <;> decide
 
 -- The unmodified encoder and its preservation theorem allow the saved
 -- return address to change. The printer appends ret outside the model.
@@ -165,10 +169,13 @@ theorem return_slot :
   rw [hsp, hm]
   decide
 
-example : ¬ ReturnSlot aliasState encoded := by unfold ReturnSlot; decide
+example : ¬ ReturnSlot aliasState (encCap true) := by unfold ReturnSlot; decide
 
 -- The four 16-byte AVX2 loads together require 52 accessible bytes.
 example : access.verify 0 0 true ⟨0,0,0,0⟩ ⟨48,64,48,0⟩ encAvxBody = false := by decide +kernel
+
+-- The unpadded decoder's output is exact, so a three-byte final store fails.
+example : access.verify 0 0 true ⟨2,0,0,0⟩ ⟨2,1,0,0⟩ (decTwo ++ [.stb rdi 0 rax]) = false := by decide +kernel
 
 end VB64.X86.Regression
 
@@ -196,19 +203,19 @@ theorem cap_bound (src dst n half : Nat)
     (h : dst + n / 4 * 3 ≤ src ∨ src + n ≤ dst) :
     n / 4 * 3 < half := by omega
 
-theorem arm64_safe (s : Arm.State) (hp : Arm.DecPre s) :
+theorem arm64_safe (s : Arm.State) (hp : Arm.DecPre true s) :
     (s.x 2).toNat / 4 * 3 < 2^63 :=
   cap_bound (s.x 1).toNat (s.x 0).toNat _ _ hp.src hp.dst hp.disj
 
-theorem arm32_safe (s : Arm32.State) (hp : Arm32.DecPre s) :
+theorem arm32_safe (s : Arm32.State) (hp : Arm32.DecPre true s) :
     (s.r 2).toNat / 4 * 3 < 2^31 :=
   cap_bound (s.r 1).toNat (s.r 0).toNat _ _ hp.src hp.dst hp.disj
 
-theorem x64_safe (s : X86.State) (hp : X86.DecPre s) :
+theorem x64_safe (s : X86.State) (hp : X86.DecPre true s) :
     (s.r X86.rdx).toNat / 4 * 3 < 2^63 :=
   cap_bound (s.r X86.rsi).toNat (s.r X86.rdi).toNat _ _ hp.src hp.dst hp.disj
 
-theorem i686_safe (s : X86_32.State) (tbls : List (List Byte)) (hp : X86_32.DecPre32 tbls s) :
+theorem i686_safe (s : X86_32.State) (tbls : List (List Byte)) (hp : X86_32.DecPre32 true tbls s) :
     (X86_32.arg s 2).toNat / 4 * 3 < 2^31 :=
   cap_bound (X86_32.arg s 1).toNat (X86_32.arg s 0).toNat _ _ hp.src hp.dst hp.disj
 

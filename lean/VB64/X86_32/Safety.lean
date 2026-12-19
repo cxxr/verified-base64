@@ -208,30 +208,62 @@ theorem framed_ct (pro : List Instr) (body : P) (epi : List Instr)
   obtain ⟨te, -⟩ := kEsp.block_ct _ hepi _ _ (kEsp_pub hsp2)
   rw [tp, tb, te]
 
+section
 set_option maxRecDepth 100000
+variable [Alphabet]
+
+theorem encodeSsse3With_ct (pad : Bool) {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec (encodeSsse3With pad) s₁ s₁' t₁)
+    (e₂ : isa.Exec (encodeSsse3With pad) s₂ s₂' t₂) (hsp : s₁.r esp = s₂.r esp)
+    (ha : ∀ k, k < 3 → arg s₁ k = arg s₂ k) : t₁ = t₂ :=
+  framed_ct _ _ _ (fun s => by simpa using prologue_args encTbls [] (by decide_alphabet) (by decide_alphabet) s)
+    (by decide_alphabet) (by cases pad <;> decide_alphabet) (by decide_alphabet) e₁ e₂ hsp ha
 
 theorem encodeSsse3_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec encodeSsse3 s₁ s₁' t₁)
     (e₂ : isa.Exec encodeSsse3 s₂ s₂' t₂) (hsp : s₁.r esp = s₂.r esp)
+    (ha : ∀ k, k < 3 → arg s₁ k = arg s₂ k) : t₁ = t₂ := encodeSsse3With_ct true e₁ e₂ hsp ha
+
+theorem encodeRawSsse3_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec encodeRawSsse3 s₁ s₁' t₁)
+    (e₂ : isa.Exec encodeRawSsse3 s₂ s₂' t₂) (hsp : s₁.r esp = s₂.r esp)
+    (ha : ∀ k, k < 3 → arg s₁ k = arg s₂ k) : t₁ = t₂ := encodeSsse3With_ct false e₁ e₂ hsp ha
+
+theorem encodeScalarWith_ct (pad : Bool) {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec (encodeScalarWith pad) s₁ s₁' t₁)
+    (e₂ : isa.Exec (encodeScalarWith pad) s₂ s₂' t₂) (hsp : s₁.r esp = s₂.r esp)
     (ha : ∀ k, k < 3 → arg s₁ k = arg s₂ k) : t₁ = t₂ :=
-  framed_ct _ _ _ (fun s => by simpa using prologue_args encTbls [] (by decide) (by decide) s)
-    (by decide) (by decide) (by decide) e₁ e₂ hsp ha
+  framed_ct _ _ _ (fun s => by simpa using prologue_args [] [] (by decide) (by decide) s)
+    (by decide_alphabet) (by cases pad <;> decide_alphabet) (by decide_alphabet) e₁ e₂ hsp ha
 
 theorem encodeScalar_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec encodeScalar s₁ s₁' t₁)
     (e₂ : isa.Exec encodeScalar s₂ s₂' t₂) (hsp : s₁.r esp = s₂.r esp)
-    (ha : ∀ k, k < 3 → arg s₁ k = arg s₂ k) : t₁ = t₂ :=
-  framed_ct _ _ _ (fun s => by simpa using prologue_args [] [] (by decide) (by decide) s)
-    (by decide) (by decide) (by decide) e₁ e₂ hsp ha
+    (ha : ∀ k, k < 3 → arg s₁ k = arg s₂ k) : t₁ = t₂ := encodeScalarWith_ct true e₁ e₂ hsp ha
+
+theorem encodeRawScalar_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec encodeRawScalar s₁ s₁' t₁)
+    (e₂ : isa.Exec encodeRawScalar s₂ s₂' t₂) (hsp : s₁.r esp = s₂.r esp)
+    (ha : ∀ k, k < 3 → arg s₁ k = arg s₂ k) : t₁ = t₂ := encodeScalarWith_ct false e₁ e₂ hsp ha
 
 theorem decodeSsse3_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec decodeSsse3 s₁ s₁' t₁)
     (e₂ : isa.Exec decodeSsse3 s₂ s₂' t₂) (hsp : s₁.r esp = s₂.r esp)
     (ha : ∀ k, k < 3 → arg s₁ k = arg s₂ k) : t₁ = t₂ :=
-  framed_ct _ _ _ (fun s => prologue_args decTbls _ (by decide) (by decide) s)
-    (by decide) (by decide) (by decide) e₁ e₂ hsp ha
+  framed_ct _ _ _ (fun s => prologue_args decTbls _ (by decide_alphabet) (by decide_alphabet) s)
+    (by decide_alphabet) (by decide_alphabet) (by decide_alphabet) e₁ e₂ hsp ha
+
+theorem decodeRawSsse3_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec decodeRawSsse3 s₁ s₁' t₁)
+    (e₂ : isa.Exec decodeRawSsse3 s₂ s₂' t₂) (hsp : s₁.r esp = s₂.r esp)
+    (ha : ∀ k, k < 3 → arg s₁ k = arg s₂ k) : t₁ = t₂ :=
+  framed_ct _ _ _ (fun s => prologue_args decTbls _ (by decide_alphabet) (by decide_alphabet) s)
+    (by decide_alphabet) (by decide_alphabet) (by decide_alphabet) e₁ e₂ hsp ha
 
 theorem decodeScalar_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec decodeScalar s₁ s₁' t₁)
     (e₂ : isa.Exec decodeScalar s₂ s₂' t₂) (hsp : s₁.r esp = s₂.r esp)
     (ha : ∀ k, k < 3 → arg s₁ k = arg s₂ k) : t₁ = t₂ :=
   framed_ct _ _ _ (fun s => prologue_args [] _ (by decide) (by decide) s)
-    (by decide) (by decide) (by decide) e₁ e₂ hsp ha
+    (by decide_alphabet) (by decide_alphabet) (by decide_alphabet) e₁ e₂ hsp ha
+
+theorem decodeRawScalar_ct {s₁ s₂ s₁' s₂' t₁ t₂} (e₁ : isa.Exec decodeRawScalar s₁ s₁' t₁)
+    (e₂ : isa.Exec decodeRawScalar s₂ s₂' t₂) (hsp : s₁.r esp = s₂.r esp)
+    (ha : ∀ k, k < 3 → arg s₁ k = arg s₂ k) : t₁ = t₂ :=
+  framed_ct _ _ _ (fun s => prologue_args [] _ (by decide) (by decide) s)
+    (by decide_alphabet) (by decide_alphabet) (by decide_alphabet) e₁ e₂ hsp ha
+
+end
 
 end VB64.X86_32

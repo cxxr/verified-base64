@@ -11,15 +11,18 @@ set_option linter.unusedSimpArgs false
 namespace VB64.X86
 open Instr
 
+variable [A : Alphabet]
+
 def rng (w : BitVec 64) (lo hi base : Nat) : BitVec 64 :=
   let m := ~~~(((BitVec.ofNat 64 hi - w) ||| (w - BitVec.ofNat 64 lo)).sshiftRight 63)
   ((w - BitVec.ofNat 64 lo + BitVec.ofNat 64 base) &&& m) ||| ((m >>> 63) <<< 40)
 
 def clsW (w : BitVec 64) : BitVec 64 :=
-  rng w 65 90 0 ||| rng w 97 122 26 ||| rng w 48 57 52 ||| rng w 43 43 62 ||| rng w 47 47 63
+  rng w 65 90 0 ||| rng w 97 122 26 ||| rng w 48 57 52 |||
+    rng w char62 char62 62 ||| rng w char63 char63 63
 
 theorem clsW_eq : ∀ c : Byte, clsW (c.zeroExtend 64) =
-    if qok c then (qval c).setWidth 64 ||| BitVec.ofNat 64 flagBit else 0 := by decide
+    if qok c then (qval c).setWidth 64 ||| BitVec.ofNat 64 flagBit else 0 := by decide_alphabet
 
 def rngBlk (lo hi base : Nat) : List Instr :=
   [mov r10 rcx, subi r10 lo, movi r11 (BitVec.ofNat 64 hi), sub r11 rcx, or r11 r10, sari r11 63,
@@ -37,7 +40,7 @@ theorem rngBlk_r (lo hi base : Nat) (s : State) (r : Reg) (hr : r ∉ [rax, r10,
   r_block _ (by simp [rngBlk, rIn, writesR, rax, r10, r11]) s r hr
 
 theorem decChar_split (k : Nat) : decChar k = [shli rax 6, ldb rcx rsi k] ++ rngBlk 65 90 0 ++
-    rngBlk 97 122 26 ++ rngBlk 48 57 52 ++ rngBlk 43 43 62 ++ rngBlk 47 47 63 ++
+    rngBlk 97 122 26 ++ rngBlk 48 57 52 ++ rngBlk char62 char62 62 ++ rngBlk char63 char63 63 ++
     [movi r10 (BitVec.ofNat 64 flagBit), xor rax r10] := rfl
 
 theorem decChar_rax (s : State) (k : Nat) : (isa.runBlock (decChar k) s).r rax =
@@ -57,11 +60,11 @@ theorem decChar_rax (s : State) (k : Nat) : (isa.runBlock (decChar k) s).r rax =
   generalize h3 : isa.runBlock (rngBlk 48 57 52) s2 = s3
   have a3 := h3 ▸ rngBlk_rax 48 57 52 s2
   have c3 : s3.r rcx = s2.r rcx := h3 ▸ rngBlk_r _ _ _ s2 rcx (by decide)
-  generalize h4 : isa.runBlock (rngBlk 43 43 62) s3 = s4
-  have a4 := h4 ▸ rngBlk_rax 43 43 62 s3
+  generalize h4 : isa.runBlock (rngBlk char62 char62 62) s3 = s4
+  have a4 := h4 ▸ rngBlk_rax char62 char62 62 s3
   have c4 : s4.r rcx = s3.r rcx := h4 ▸ rngBlk_r _ _ _ s3 rcx (by decide)
-  generalize h5 : isa.runBlock (rngBlk 47 47 63) s4 = s5
-  have a5 := h5 ▸ rngBlk_rax 47 47 63 s4
+  generalize h5 : isa.runBlock (rngBlk char63 char63 63) s4 = s5
+  have a5 := h5 ▸ rngBlk_rax char63 char63 63 s4
   have e : (isa.runBlock [movi r10 (BitVec.ofNat 64 flagBit), xor rax r10] s5).r rax =
       s5.r rax ^^^ BitVec.ofNat 64 flagBit := by rsimp <;> simp [rax, r10]
   rw [e, a5, a4, a3, a2, a1, a0, c4, c3, c2, c1, c0, clsW]
@@ -166,13 +169,13 @@ def decQuad : List Instr := [xor rax rax] ++ decChar 0 ++ decChar 1 ++ decChar 2
 set_option maxRecDepth 100000 in
 theorem decQuad_r (s : State) (r : Reg) (hr : r ∉ [rax, rcx, r10, r11]) :
     (isa.runBlock decQuad s).r r = s.r r :=
-  r_block _ (by decide) s r hr
+  r_block _ (by decide_alphabet) s r hr
 set_option maxRecDepth 100000 in
 theorem decQuad_x (s : State) : (isa.runBlock decQuad s).x = s.x :=
-  x_block_all (by decide) s
+  x_block_all (by decide_alphabet) s
 set_option maxRecDepth 100000 in
 theorem decQuad_mem (s : State) : (isa.runBlock decQuad s).mem = s.mem :=
-  mem_block (by decide) s
+  mem_block (by decide_alphabet) s
 
 set_option maxRecDepth 100000 in
 theorem decQuad_rax (s : State) : (isa.runBlock decQuad s).r rax =

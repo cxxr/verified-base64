@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="230" viewBox="0 0 880 230"
      role="img" aria-labelledby="title desc">
   <title id="title">How verified-base64 builds from one source</title>
-  <desc id="desc">The same 16 routines written as Lean data are checked by proofs and printed as assembly for AArch64, ARMv7, x86-64 and i686.</desc>
+  <desc id="desc">The same 32 routines written as Lean data are checked by proofs and printed as assembly for AArch64, ARMv7, x86-64 and i686.</desc>
   <defs>
     <clipPath id="panel"><rect width="880" height="230" rx="22"/></clipPath>
   </defs>
@@ -40,7 +40,7 @@
   </g>
   <g font-family="Arial, Helvetica, sans-serif">
     <g fill="#fff4db" font-size="26" font-weight="bold">
-      <text x="155" y="158" text-anchor="middle">16 routines in Lean</text>
+      <text x="155" y="158" text-anchor="middle">32 routines in Lean</text>
       <text x="455" y="51">Lean checks the proofs</text>
       <text x="455" y="148">The printer emits assembly</text>
     </g>

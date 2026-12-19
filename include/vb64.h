@@ -53,7 +53,24 @@ size_t vb64_encode_checked(uint8_t *VB64_RESTRICT dst, size_t capacity,
 ptrdiff_t vb64_decode(uint8_t *VB64_RESTRICT dst,
                       const uint8_t *VB64_RESTRICT src, size_t n);
 
-/* Name of the implementation vb64_encode/vb64_decode dispatch to. */
+/* Base64url without padding: RFC 4648 section 5, with - and _ in place of +
+   and /, and no = characters. This is the form that JWTs use (RFC 7515).
+   The rules above apply, but both capacities are now exact. */
+static inline size_t vb64url_encoded_len(size_t n) {
+  return n > VB64_MAX_INPUT ? SIZE_MAX : n / 3 * 4 + (n % 3 ? n % 3 + 1 : 0);
+}
+/* Decoded length of any valid input of n chars. */
+static inline size_t vb64url_decoded_len(size_t n) {
+  return n / 4 * 3 + (n % 4 ? n % 4 - 1 : 0);
+}
+size_t vb64url_encode(uint8_t *VB64_RESTRICT dst, const uint8_t *VB64_RESTRICT src,
+                      size_t n);
+size_t vb64url_encode_checked(uint8_t *VB64_RESTRICT dst, size_t capacity,
+                              const uint8_t *VB64_RESTRICT src, size_t n);
+ptrdiff_t vb64url_decode(uint8_t *VB64_RESTRICT dst,
+                         const uint8_t *VB64_RESTRICT src, size_t n);
+
+/* Name of the implementation that all of these dispatch to. */
 const char *vb64_impl(void);
 
 #ifdef __cplusplus

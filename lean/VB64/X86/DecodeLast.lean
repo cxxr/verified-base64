@@ -9,6 +9,8 @@ set_option linter.unusedSimpArgs false
 namespace VB64.X86
 open Instr
 
+variable [A : Alphabet]
+
 def npOf (c : Byte) : BitVec 64 := if c = padChar then 0 else 1
 
 def padBlk (k : Nat) : List Instr := [ldb rcx rsi k] ++ isNotPad

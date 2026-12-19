@@ -1,12 +1,13 @@
 import VB64.Arm.Code
+import VB64.SpecProofs
 
 /-!
 # AArch64: constant time and ABI
 
-* `encode_ct`, `decode_ct`: the observation trace (every branch outcome and
+* `encode_ct`, `decode_ct` and the `Raw` forms: the observation trace (every branch outcome and
   memory address) is a function of x0..x2 (dst, src, n) alone: it does not
   depend on the bytes being encoded or decoded, nor on any other register.
-* `encode_abi`, `decode_abi`: x18..x30 (platform register, callee-saved
+* `encode_abi`, `decode_abi` and the `Raw` forms: x18..x30 (platform register, callee-saved
   registers, frame pointer, link register) and v8..v15 are never written.
 -/
 
@@ -104,15 +105,34 @@ theorem pubOf_eq_of {s₁ s₂ : State} (h : ∀ r : Reg, r.val < 3 → s₁.x r
     pubOf s₁ = pubOf s₂ := by
   funext r; by_cases hr : r.val < 3 <;> simp [pubOf, isPub, hr, h]
 
+section
+set_option maxRecDepth 100000
+variable [Alphabet]
+
+theorem encodeWith_ct (pad : Bool) {s₁ s₂ s₁' s₂' t₁ t₂}
+    (e₁ : isa.Exec (encodeWith pad) s₁ s₁' t₁) (e₂ : isa.Exec (encodeWith pad) s₂ s₂' t₂)
+    (h : ∀ r : Reg, r.val < 3 → s₁.x r = s₂.x r) : t₁ = t₂ :=
+  ctCert.noninterference_final (p := encodeBody pad) (by cases pad <;> decide_alphabet) (by decide) e₁ e₂ (pubOf_eq_of h)
+
 theorem encode_ct {s₁ s₂ s₁' s₂' t₁ t₂}
     (e₁ : isa.Exec encode s₁ s₁' t₁) (e₂ : isa.Exec encode s₂ s₂' t₂)
-    (h : ∀ r : Reg, r.val < 3 → s₁.x r = s₂.x r) : t₁ = t₂ :=
-  ctCert.noninterference_final (p := encodeBody) (by decide) (by decide) e₁ e₂ (pubOf_eq_of h)
+    (h : ∀ r : Reg, r.val < 3 → s₁.x r = s₂.x r) : t₁ = t₂ := encodeWith_ct true e₁ e₂ h
+
+theorem encodeRaw_ct {s₁ s₂ s₁' s₂' t₁ t₂}
+    (e₁ : isa.Exec encodeRaw s₁ s₁' t₁) (e₂ : isa.Exec encodeRaw s₂ s₂' t₂)
+    (h : ∀ r : Reg, r.val < 3 → s₁.x r = s₂.x r) : t₁ = t₂ := encodeWith_ct false e₁ e₂ h
 
 theorem decode_ct {s₁ s₂ s₁' s₂' t₁ t₂}
     (e₁ : isa.Exec decode s₁ s₁' t₁) (e₂ : isa.Exec decode s₂ s₂' t₂)
     (h : ∀ r : Reg, r.val < 3 → s₁.x r = s₂.x r) : t₁ = t₂ :=
-  ctCert.noninterference_final (p := decodeBody) (by decide) (by decide) e₁ e₂ (pubOf_eq_of h)
+  ctCert.noninterference_final (p := decodeBody) (by decide_alphabet) (by decide) e₁ e₂ (pubOf_eq_of h)
+
+theorem decodeRaw_ct {s₁ s₂ s₁' s₂' t₁ t₂}
+    (e₁ : isa.Exec decodeRaw s₁ s₁' t₁) (e₂ : isa.Exec decodeRaw s₂ s₂' t₂)
+    (h : ∀ r : Reg, r.val < 3 → s₁.x r = s₂.x r) : t₁ = t₂ :=
+  ctCert.noninterference_final (p := decodeRawBody) (by decide_alphabet) (by decide) e₁ e₂ (pubOf_eq_of h)
+
+end
 
 /-! ## ABI -/
 
@@ -194,10 +214,22 @@ theorem abiOK_sound : ∀ i, abiOK i = true → ∀ s, preserved (step i s) = pr
     rw [hw] at hi; simp only [List.all_eq_true, List.mem_range] at hi
     have := hi.2 j hj; rw [hr] at this; simp at this; omega
 
+section
+set_option maxRecDepth 100000
+variable [Alphabet]
+
 theorem encode_abi {s s' t} (e : isa.Exec encode s s' t) : preserved s' = preserved s :=
-  isa.exec_preserves preserved abiOK abiOK_sound (by decide) e
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
+
+theorem encodeRaw_abi {s s' t} (e : isa.Exec encodeRaw s s' t) : preserved s' = preserved s :=
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
 
 theorem decode_abi {s s' t} (e : isa.Exec decode s s' t) : preserved s' = preserved s :=
-  isa.exec_preserves preserved abiOK abiOK_sound (by decide) e
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
+
+theorem decodeRaw_abi {s s' t} (e : isa.Exec decodeRaw s s' t) : preserved s' = preserved s :=
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
+
+end
 
 end VB64.Arm

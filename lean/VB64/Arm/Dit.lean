@@ -1,6 +1,6 @@
 import VB64.Arm.Safety
 import VB64.Arm.EncodeMain
-import VB64.Arm.DecodeMain
+import VB64.Arm.DecodeRaw
 
 /-!
 # AArch64: running under PSTATE.DIT
@@ -14,8 +14,10 @@ are the cost.
   itself never writes DIT or x4 (`keepsDit`), so every instruction of `p`
   executes with DIT on; DIT is restored on return; the trace is `p`'s trace
   between two branches on the caller's DIT setting.
-* `encodeDit_correct`, `decodeDit_correct`, `*_ct`, `*_abi`, `*_dit`.
+* `*Dit_correct`, `*Dit_ct`, `*Dit_abi`, `*Dit_dit` for all four routines.
 -/
+
+set_option linter.unusedSectionVars false
 
 namespace VB64.Arm
 open Instr
@@ -129,37 +131,27 @@ theorem withDit_ct (p : P) (hp : isa.progAll keepsDit p = true)
   have h4 : r ≠ 4 := by rintro rfl; exact absurd hr (by decide)
   simp [ditEntry, State.setX, h4, h r hr]
 
-set_option maxRecDepth 100000 in
-theorem encode_keepsDit : isa.progAll keepsDit encode = true := by decide
-set_option maxRecDepth 100000 in
-theorem decode_keepsDit : isa.progAll keepsDit decode = true := by decide
+section
+set_option maxRecDepth 100000
+variable [Alphabet]
 
-/-- `vb64_encode_neon_dit` computes what `vb64_encode_neon` does. -/
-theorem encodeDit_correct (s₀ : State) (hp : EncPre s₀) :
+theorem encode_keepsDit : isa.progAll keepsDit encode = true := by decide_alphabet
+theorem encodeRaw_keepsDit : isa.progAll keepsDit encodeRaw = true := by decide_alphabet
+theorem decode_keepsDit : isa.progAll keepsDit decode = true := by decide_alphabet
+theorem decodeRaw_keepsDit : isa.progAll keepsDit decodeRaw = true := by decide_alphabet
+
+/-- `encodeDit` computes what `encode` does. -/
+theorem encodeDit_correct (s₀ : State) (hp : EncPre true s₀) :
     isa.Terminates encodeDit s₀ (fun s' =>
-      s'.x 0 = BitVec.ofNat 64 (encLen (s₀.x 2).toNat) ∧
+      s'.x 0 = BitVec.ofNat 64 (encCap true (s₀.x 2).toNat) ∧
       s'.mem = s₀.mem.write (s₀.x 0) (VB64.encode (s₀.mem.read (s₀.x 1) (s₀.x 2).toNat))) :=
   withDit_correct encode s₀ _ (fun _ _ h => h) (encode_correct (ditEntry s₀) ⟨hp.src, hp.dst, hp.disj⟩)
 
-/-- `vb64_decode_neon_dit` computes what `vb64_decode_neon` does. -/
-theorem decodeDit_correct (s₀ : State) (hp : DecPre s₀) :
-    isa.Terminates decodeDit s₀ (fun s' =>
-      ∃ W : List Byte, W.length ≤ (s₀.x 2).toNat / 4 * 3 ∧ s'.mem = s₀.mem.write (s₀.x 0) W ∧
-        match VB64.decode (s₀.mem.read (s₀.x 1) (s₀.x 2).toNat) with
-        | some out => out <+: W ∧ s'.x 0 = BitVec.ofNat 64 out.length
-        | none => s'.x 0 = BitVec.allOnes 64) :=
-  withDit_correct decode s₀ _ (fun _ _ h => h) (decode_correct (ditEntry s₀) ⟨hp.src, hp.dst, hp.disj⟩)
-
-/-- The encoder runs from the caller's state with DIT on, never writes DIT
-    itself (`encode_keepsDit`), and leaves DIT as the caller had it. -/
+/-- `encode` runs from the caller's state with DIT on, never writes DIT itself
+    (`encode_keepsDit`), and leaves DIT as the caller had it. -/
 theorem encodeDit_dit {s s' t} (e : isa.Exec encodeDit s s' t) :
     s'.dit = s.dit ∧ ∃ s₂ t₁, isa.Exec encode (ditEntry s) s₂ t₁ := by
   obtain ⟨h, s₂, t₁, e', -⟩ := withDit_exec encode encode_keepsDit e
-  exact ⟨h, s₂, t₁, e'⟩
-
-theorem decodeDit_dit {s s' t} (e : isa.Exec decodeDit s s' t) :
-    s'.dit = s.dit ∧ ∃ s₂ t₁, isa.Exec decode (ditEntry s) s₂ t₁ := by
-  obtain ⟨h, s₂, t₁, e', -⟩ := withDit_exec decode decode_keepsDit e
   exact ⟨h, s₂, t₁, e'⟩
 
 /-- The trace depends only on x0..x2 and on whether the caller had DIT on. -/
@@ -168,17 +160,82 @@ theorem encodeDit_ct {s₁ s₂ s₁' s₂' t₁ t₂}
     (h : ∀ r : Reg, r.val < 3 → s₁.x r = s₂.x r) (hd : s₁.dit = s₂.dit) : t₁ = t₂ :=
   withDit_ct encode encode_keepsDit (fun e₁ e₂ h => encode_ct e₁ e₂ h) e₁ e₂ h hd
 
+theorem encodeDit_abi {s s' t} (e : isa.Exec encodeDit s s' t) : preserved s' = preserved s :=
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
+
+/-- `encodeRawDit` computes what `encodeRaw` does. -/
+theorem encodeRawDit_correct (s₀ : State) (hp : EncPre false s₀) :
+    isa.Terminates encodeRawDit s₀ (fun s' =>
+      s'.x 0 = BitVec.ofNat 64 (encCap false (s₀.x 2).toNat) ∧
+      s'.mem = s₀.mem.write (s₀.x 0) (VB64.encodeRaw (s₀.mem.read (s₀.x 1) (s₀.x 2).toNat))) :=
+  withDit_correct encodeRaw s₀ _ (fun _ _ h => h) (encodeRaw_correct (ditEntry s₀) ⟨hp.src, hp.dst, hp.disj⟩)
+
+/-- `encodeRaw` runs from the caller's state with DIT on, never writes DIT itself
+    (`encodeRaw_keepsDit`), and leaves DIT as the caller had it. -/
+theorem encodeRawDit_dit {s s' t} (e : isa.Exec encodeRawDit s s' t) :
+    s'.dit = s.dit ∧ ∃ s₂ t₁, isa.Exec encodeRaw (ditEntry s) s₂ t₁ := by
+  obtain ⟨h, s₂, t₁, e', -⟩ := withDit_exec encodeRaw encodeRaw_keepsDit e
+  exact ⟨h, s₂, t₁, e'⟩
+
+/-- The trace depends only on x0..x2 and on whether the caller had DIT on. -/
+theorem encodeRawDit_ct {s₁ s₂ s₁' s₂' t₁ t₂}
+    (e₁ : isa.Exec encodeRawDit s₁ s₁' t₁) (e₂ : isa.Exec encodeRawDit s₂ s₂' t₂)
+    (h : ∀ r : Reg, r.val < 3 → s₁.x r = s₂.x r) (hd : s₁.dit = s₂.dit) : t₁ = t₂ :=
+  withDit_ct encodeRaw encodeRaw_keepsDit (fun e₁ e₂ h => encodeRaw_ct e₁ e₂ h) e₁ e₂ h hd
+
+theorem encodeRawDit_abi {s s' t} (e : isa.Exec encodeRawDit s s' t) : preserved s' = preserved s :=
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
+
+/-- `decodeDit` computes what `decode` does. -/
+theorem decodeDit_correct (s₀ : State) (hp : DecPre true s₀) :
+    isa.Terminates decodeDit s₀ (fun s' =>
+      ∃ W : List Byte, W.length ≤ decCap true (s₀.x 2).toNat ∧ s'.mem = s₀.mem.write (s₀.x 0) W ∧
+        match VB64.decode (s₀.mem.read (s₀.x 1) (s₀.x 2).toNat) with
+        | some out => out <+: W ∧ s'.x 0 = BitVec.ofNat 64 out.length
+        | none => s'.x 0 = BitVec.allOnes 64) :=
+  withDit_correct decode s₀ _ (fun _ _ h => h) (decode_correct (ditEntry s₀) ⟨hp.src, hp.dst, hp.disj⟩)
+
+/-- `decode` runs from the caller's state with DIT on, never writes DIT itself
+    (`decode_keepsDit`), and leaves DIT as the caller had it. -/
+theorem decodeDit_dit {s s' t} (e : isa.Exec decodeDit s s' t) :
+    s'.dit = s.dit ∧ ∃ s₂ t₁, isa.Exec decode (ditEntry s) s₂ t₁ := by
+  obtain ⟨h, s₂, t₁, e', -⟩ := withDit_exec decode decode_keepsDit e
+  exact ⟨h, s₂, t₁, e'⟩
+
+/-- The trace depends only on x0..x2 and on whether the caller had DIT on. -/
 theorem decodeDit_ct {s₁ s₂ s₁' s₂' t₁ t₂}
     (e₁ : isa.Exec decodeDit s₁ s₁' t₁) (e₂ : isa.Exec decodeDit s₂ s₂' t₂)
     (h : ∀ r : Reg, r.val < 3 → s₁.x r = s₂.x r) (hd : s₁.dit = s₂.dit) : t₁ = t₂ :=
   withDit_ct decode decode_keepsDit (fun e₁ e₂ h => decode_ct e₁ e₂ h) e₁ e₂ h hd
 
-set_option maxRecDepth 100000 in
-theorem encodeDit_abi {s s' t} (e : isa.Exec encodeDit s s' t) : preserved s' = preserved s :=
-  isa.exec_preserves preserved abiOK abiOK_sound (by decide) e
-
-set_option maxRecDepth 100000 in
 theorem decodeDit_abi {s s' t} (e : isa.Exec decodeDit s s' t) : preserved s' = preserved s :=
-  isa.exec_preserves preserved abiOK abiOK_sound (by decide) e
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
+
+/-- `decodeRawDit` computes what `decodeRaw` does. -/
+theorem decodeRawDit_correct (s₀ : State) (hp : DecPre false s₀) :
+    isa.Terminates decodeRawDit s₀ (fun s' =>
+      ∃ W : List Byte, W.length ≤ decCap false (s₀.x 2).toNat ∧ s'.mem = s₀.mem.write (s₀.x 0) W ∧
+        match VB64.decodeRaw (s₀.mem.read (s₀.x 1) (s₀.x 2).toNat) with
+        | some out => out <+: W ∧ s'.x 0 = BitVec.ofNat 64 out.length
+        | none => s'.x 0 = BitVec.allOnes 64) :=
+  withDit_correct decodeRaw s₀ _ (fun _ _ h => h) (decodeRaw_correct (ditEntry s₀) ⟨hp.src, hp.dst, hp.disj⟩)
+
+/-- `decodeRaw` runs from the caller's state with DIT on, never writes DIT itself
+    (`decodeRaw_keepsDit`), and leaves DIT as the caller had it. -/
+theorem decodeRawDit_dit {s s' t} (e : isa.Exec decodeRawDit s s' t) :
+    s'.dit = s.dit ∧ ∃ s₂ t₁, isa.Exec decodeRaw (ditEntry s) s₂ t₁ := by
+  obtain ⟨h, s₂, t₁, e', -⟩ := withDit_exec decodeRaw decodeRaw_keepsDit e
+  exact ⟨h, s₂, t₁, e'⟩
+
+/-- The trace depends only on x0..x2 and on whether the caller had DIT on. -/
+theorem decodeRawDit_ct {s₁ s₂ s₁' s₂' t₁ t₂}
+    (e₁ : isa.Exec decodeRawDit s₁ s₁' t₁) (e₂ : isa.Exec decodeRawDit s₂ s₂' t₂)
+    (h : ∀ r : Reg, r.val < 3 → s₁.x r = s₂.x r) (hd : s₁.dit = s₂.dit) : t₁ = t₂ :=
+  withDit_ct decodeRaw decodeRaw_keepsDit (fun e₁ e₂ h => decodeRaw_ct e₁ e₂ h) e₁ e₂ h hd
+
+theorem decodeRawDit_abi {s s' t} (e : isa.Exec decodeRawDit s s' t) : preserved s' = preserved s :=
+  isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
+
+end
 
 end VB64.Arm

@@ -8,7 +8,10 @@ import (
 	"testing"
 )
 
-var std = base64.StdEncoding.Strict()
+var (
+	std = base64.StdEncoding.Strict()
+	url = base64.RawURLEncoding.Strict()
+)
 
 func TestEncodedLenLimits(t *testing.T) {
 	const limit = (math.MaxInt / 4) * 3
@@ -50,6 +53,62 @@ func TestRejects(t *testing.T) {
 	}
 }
 
+func TestURLLengths(t *testing.T) {
+	for n := 0; n < 1000; n++ {
+		if got, want := EncodedURLLen(n), url.EncodedLen(n); got != want {
+			t.Fatalf("EncodedURLLen(%d) = %d, want %d", n, got, want)
+		}
+		if got, want := DecodedURLLen(n), url.DecodedLen(n); got != want {
+			t.Fatalf("DecodedURLLen(%d) = %d, want %d", n, got, want)
+		}
+	}
+	const limit = (math.MaxInt / 4) * 3
+	if got := EncodedURLLen(limit); got != math.MaxInt-3 {
+		t.Fatalf("largest input returned %d", got)
+	}
+}
+
+func TestURLRejects(t *testing.T) {
+	for _, s := range []string{"Z", "Zg==", "Zm8=", "Zh", "Zm9", "Zm9vZ", "+/+/", "Zm9v\n", "Zm 9", "Zm9v="} {
+		if _, err := DecodeURLString(s); err != ErrInvalid {
+			t.Errorf("DecodeURL(%q) err = %v, want ErrInvalid", s, err)
+		}
+	}
+}
+
+func TestURLRandomAgainstStdlib(t *testing.T) {
+	r := rand.New(rand.NewSource(2))
+	for i := 0; i < 20000; i++ {
+		src := make([]byte, r.Intn(300))
+		r.Read(src)
+		enc := EncodeURLToString(src)
+		if want := url.EncodeToString(src); enc != want {
+			t.Fatalf("EncodeURL(%x) = %q, want %q", src, enc, want)
+		}
+		dec, err := DecodeURLString(enc)
+		if err != nil || !bytes.Equal(dec, src) {
+			t.Fatalf("DecodeURL(%q) = %x, %v, want %x", enc, dec, err, src)
+		}
+		if len(enc) > 0 {
+			b := []byte(enc)
+			b[r.Intn(len(b))] = byte(r.Intn(256))
+			checkURLMatchesStdlib(t, b)
+		}
+	}
+}
+
+func FuzzDecodeURL(f *testing.F) {
+	for _, s := range []string{"", "Zg", "-_-_", "Zh", "Zg==", "Zm9v\r\n"} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(checkURLMatchesStdlib)
+}
+
+func checkURLMatchesStdlib(t *testing.T, src []byte) {
+	got, err := DecodeURLString(string(src))
+	checkAgainst(t, url, src, got, err)
+}
+
 func TestRandomAgainstStdlib(t *testing.T) {
 	r := rand.New(rand.NewSource(1))
 	for i := 0; i < 20000; i++ {
@@ -82,13 +141,17 @@ func FuzzDecode(f *testing.F) {
 // strict decoders must agree.
 func checkDecodeMatchesStdlib(t *testing.T, src []byte) {
 	got, err := DecodeString(string(src))
+	checkAgainst(t, std, src, got, err)
+}
+
+func checkAgainst(t *testing.T, ref *base64.Encoding, src, got []byte, err error) {
 	if bytes.ContainsAny(src, "\r\n") {
 		if err == nil {
 			t.Fatalf("Decode(%q) accepted a newline", src)
 		}
 		return
 	}
-	want, wantErr := std.DecodeString(string(src))
+	want, wantErr := ref.DecodeString(string(src))
 	if (err != nil) != (wantErr != nil) || (err == nil && !bytes.Equal(got, want)) {
 		t.Fatalf("Decode(%q) = %x, %v; stdlib %x, %v", src, got, err, want, wantErr)
 	}

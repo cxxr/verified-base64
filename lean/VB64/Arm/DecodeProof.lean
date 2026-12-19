@@ -7,7 +7,11 @@ set_option linter.all false
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 
+set_option linter.unusedSectionVars false
+
 namespace VB64.Arm
+
+variable [A : Alphabet]
 open Instr
 
 def loT (j : Nat) : V := tableReg tableLo j
@@ -20,9 +24,9 @@ def laneVal (c : Byte) : Byte :=
 theorem laneVal_def (c : Byte) : laneVal c =
     tblLookup (hiT 0) (hiT 1) (hiT 2) (hiT 3) (c - 64) (tblLookup (loT 0) (loT 1) (loT 2) (loT 3) c 0#8) := rfl
 
-theorem laneVal_ok : ∀ c : Byte, qok c = true → laneVal c = (qval c).setWidth 8 := by decide
+theorem laneVal_ok : ∀ c : Byte, qok c = true → laneVal c = (qval c).setWidth 8 := by decide_alphabet
 
-theorem laneVal_msb : ∀ c : Byte, (laneVal c ||| c).msb = !qok c := by decide
+theorem laneVal_msb : ∀ c : Byte, (laneVal c ||| c).msb = !qok c := by decide_alphabet
 
 structure DecRegs (s : State) : Prop where
   l0 : s.v 16 = loT 0
@@ -79,7 +83,7 @@ theorem decPre_x1 (s : State) : (isa.runBlock decNeonPre s).x 1 = s.x 1 + 64 := 
 theorem decPre_x2 (s : State) : (isa.runBlock decNeonPre s).x 2 = s.x 2 :=
   x_block 2 (by decide) s
 
-theorem laneVal_msb' : ∀ c : Byte, ((laneVal c).msb || c.msb) = !qok c := by decide
+theorem laneVal_msb' : ∀ c : Byte, ((laneVal c).msb || c.msb) = !qok c := by decide_alphabet
 
 /-- The 48 bytes a NEON block stores for 64 chars. -/
 def neonOut (m : Mem) (a : BitVec 64) : List Byte :=
@@ -179,14 +183,14 @@ theorem decNeon_x (s : State) :
 set_option maxRecDepth 100000 in
 theorem classify_7 (s : State) (c : Byte) (h5 : s.x 5 = c.setWidth 64) :
     (isa.runBlock decClassify s).x 7 = (qval c).setWidth 64 := by
-  simp [decClassify, Isa.runBlock, isa, step, State.setX, h5]
-  clear h5; revert c; decide
+  simp [decClassify, runs, Isa.runBlock, isa, step, State.setX, h5]
+  clear h5; revert c; decide_alphabet
 
 set_option maxRecDepth 100000 in
 theorem classify_8 (s : State) (c : Byte) (h5 : s.x 5 = c.setWidth 64) :
     (isa.runBlock decClassify s).x 8 = clsErr c := by
-  simp [decClassify, Isa.runBlock, isa, step, State.setX, h5, clsErr]
-  clear h5; revert c; decide
+  simp [decClassify, runs, Isa.runBlock, isa, step, State.setX, h5, clsErr]
+  clear h5; revert c; decide_alphabet
 
 def writesIn (ws : List Reg) (i : Instr) : Bool :=
   match writesX i with | some d => ws.contains d | none => true
@@ -222,11 +226,11 @@ theorem clsBlock_spec (s : State) (k : Nat) :
 
 theorem clsBlock_x (s : State) (k : Nat) (r : Reg) (hr : r ∉ [5, 7, 8, 9, 10, 11]) :
     (isa.runBlock (clsBlock k) s).x r = s.x r :=
-  x_block_set _ (by simp [clsBlock, decClassify, writesIn, writesX]) s r hr
+  x_block_set _ (by simp [clsBlock, decClassify, runs, writesIn, writesX]) s r hr
 theorem clsBlock_mem (s : State) (k : Nat) : (isa.runBlock (clsBlock k) s).mem = s.mem :=
-  mem_block (by simp [clsBlock, decClassify, noStore]) s
+  mem_block (by simp [clsBlock, decClassify, runs, noStore]) s
 theorem clsBlock_v (s : State) (k : Nat) : (isa.runBlock (clsBlock k) s).v = s.v :=
-  v_block (by simp [clsBlock, decClassify, noV, writesV]) s
+  v_block (by simp [clsBlock, decClassify, runs, noV, writesV]) s
 
 def accChar : List Instr := [orr 6 6 8, lsli 17 17 6, orr 17 17 7]
 

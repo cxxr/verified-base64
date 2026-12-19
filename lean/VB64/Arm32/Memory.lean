@@ -1,7 +1,9 @@
 import VB64.Effects
 import VB64.Arm32.Safety
 import VB64.Arm32.EncodeMain
-import VB64.Arm32.DecodeMain
+import VB64.Arm32.DecodeRaw
+
+set_option linter.unusedSectionVars false
 
 namespace VB64.Arm32
 open Access VB64.Isa
@@ -106,34 +108,55 @@ private theorem quad (s : State) (ha : isa.test (.aligned4 2) s = true)
   simp at ha hz
   omega
 
-private theorem encodeProof (s : State) : access.Last (access.buffers s encoded) encoded 0 encode := by
-  refine Triple.seq ?_ (access.stackOnly (d := 0) (by dsimp only [Model.buffers]; decide +kernel))
-  refine Triple.seq (access.setup (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  refine Triple.seq (access.bulk 24 24 32 (geGuard (by decide))
-    (by unfold encoded; omega) (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  refine Triple.seq (access.bulk 3 3 4 (geGuard (by decide))
-    (by unfold encoded; omega) (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  exact access.encTails 0 0 (eqGuard (by decide)) (eqGuard (by decide))
-    (by dsimp only [Model.buffers]; decide +kernel) (by dsimp only [Model.buffers]; decide +kernel)
+section
+variable [Alphabet]
 
-private theorem decodeProof (s : State) : access.Last (access.buffers s decoded) decoded 0 decode := by
-  refine Triple.seq ?_ (access.stackOnly (d := 0) (by dsimp only [Model.buffers]; decide +kernel))
-  refine Triple.seq (access.setup (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  refine access.decGuard quad ?_ (by dsimp only [Model.buffers]; decide +kernel)
-  refine Triple.seq (access.setup (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  refine Triple.seq (access.bulk 36 32 24 (geGuard (by decide))
-    (by unfold decoded; omega) (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  refine Triple.seq (access.setup (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  refine Triple.seq (access.bulk 8 4 3 (geGuard (by decide))
-    (by unfold decoded; omega) (by dsimp only [Model.buffers]; decide +kernel)) ?_
-  exact access.decTail 0 (by dsimp only [Model.buffers]; decide +kernel)
+private theorem encodeProof (pad : Bool) (s : State) :
+    access.Last (access.buffers s (encCap pad)) (encCap pad) 0 (encodeWith pad) := by
+  refine Triple.seq ?_ (access.stackOnly (d := 0) (by verify))
+  refine Triple.seq (access.setup (by verify)) ?_
+  refine Triple.seq (access.bulk 24 24 32 (geGuard (by decide)) (by cases pad <;> caps) (by verify)) ?_
+  refine Triple.seq (access.bulk 3 3 4 (geGuard (by decide)) (by cases pad <;> caps) (by verify)) ?_
+  exact access.encTails pad 0 0 (eqGuard (by decide)) (eqGuard (by decide))
+    (by cases pad <;> verify) (by cases pad <;> verify)
 
-theorem encode_safe {s u t} (hp : EncPre s) (e : isa.Exec encode s u t) :
-    isa.Checked (access.allowed (access.buffers s encoded)) encode s u t :=
-  ((encodeProof s) e (access.start s encoded hp.src hp.dst)).1
+private theorem decodeProof (s : State) :
+    access.Last (access.buffers s (decCap true)) (decCap true) 0 decode := by
+  refine Triple.seq ?_ (access.stackOnly (d := 0) (by verify))
+  refine Triple.seq (access.setup (by verify)) ?_
+  refine access.decGuard quad ?_ (by verify)
+  refine Triple.seq (access.setup (by verify)) ?_
+  refine Triple.seq (access.bulk 36 32 24 (geGuard (by decide)) (by caps) (by verify)) ?_
+  refine Triple.seq (access.setup (by verify)) ?_
+  refine Triple.seq (access.bulk 8 4 3 (geGuard (by decide)) (by caps) (by verify)) ?_
+  exact access.decTail 0 (by verify)
 
-theorem decode_safe {s u t} (hp : DecPre s) (e : isa.Exec decode s u t) :
-    isa.Checked (access.allowed (access.buffers s decoded)) decode s u t :=
-  ((decodeProof s) e (access.start s decoded hp.src hp.dst)).1
+private theorem decodeRawProof (s : State) :
+    access.Last (access.buffers s (decCap false)) (decCap false) 0 decodeRaw := by
+  refine Triple.seq ?_ (access.stackOnly (d := 0) (by verify))
+  refine Triple.seq (access.setup (by verify)) ?_
+  refine Triple.seq (access.setup (by verify)) ?_
+  refine Triple.seq (access.bulk 32 32 24 (geGuard (by decide)) (by caps) (by verify)) ?_
+  refine Triple.seq (access.setup (by verify)) ?_
+  refine Triple.seq (access.bulk 4 4 3 (geGuard (by decide)) (by caps) (by verify)) ?_
+  exact access.decRawTails 0 0 (eqGuard (by decide)) (eqGuard (by decide)) (by verify) (by verify) (by verify)
+
+theorem encode_safe {s u t} (hp : EncPre true s) (e : isa.Exec encode s u t) :
+    isa.Checked (access.allowed (access.buffers s (encCap true))) encode s u t :=
+  ((encodeProof true s) e (access.start s _ hp.src hp.dst)).1
+
+theorem encodeRaw_safe {s u t} (hp : EncPre false s) (e : isa.Exec encodeRaw s u t) :
+    isa.Checked (access.allowed (access.buffers s (encCap false))) encodeRaw s u t :=
+  ((encodeProof false s) e (access.start s _ hp.src hp.dst)).1
+
+theorem decode_safe {s u t} (hp : DecPre true s) (e : isa.Exec decode s u t) :
+    isa.Checked (access.allowed (access.buffers s (decCap true))) decode s u t :=
+  ((decodeProof s) e (access.start s _ hp.src hp.dst)).1
+
+theorem decodeRaw_safe {s u t} (hp : DecPre false s) (e : isa.Exec decodeRaw s u t) :
+    isa.Checked (access.allowed (access.buffers s (decCap false))) decodeRaw s u t :=
+  ((decodeRawProof s) e (access.start s _ hp.src hp.dst)).1
+
+end
 
 end VB64.Arm32

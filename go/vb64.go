@@ -20,7 +20,7 @@ import (
 	"unsafe"
 )
 
-// ErrInvalid is returned when the input is not strict RFC 4648 padded base64.
+// ErrInvalid is returned when the input is not strict base64 of the expected form.
 var ErrInvalid = errors.New("vb64: invalid base64 input")
 
 // EncodedLen panics if n is negative or the encoded length cannot fit in an int.
@@ -78,6 +78,64 @@ func DecodeString(s string) ([]byte, error) {
 	dst := make([]byte, DecodedLenMax(len(s)))
 	src := unsafe.Slice(unsafe.StringData(s), len(s))
 	n, err := Decode(dst, src)
+	if err != nil {
+		return nil, err
+	}
+	return dst[:n], nil
+}
+
+// EncodedURLLen is the length of the unpadded base64url encoding of n bytes.
+// It panics if n is negative or the length cannot fit in an int.
+func EncodedURLLen(n int) int {
+	if n < 0 || n > (math.MaxInt/4)*3 {
+		panic("vb64: invalid input length")
+	}
+	return n/3*4 + (n%3*4+2)/3
+}
+
+// DecodedURLLen is the number of bytes that n characters of valid unpadded
+// base64url decode to, and the capacity DecodeURL needs.
+func DecodedURLLen(n int) int { return n/4*3 + n%4*3/4 }
+
+// EncodeURL writes the unpadded base64url encoding of src to dst and returns
+// EncodedURLLen(len(src)). This is the encoding JWTs use, and corresponds to
+// base64.RawURLEncoding. It panics in the same cases as Encode.
+func EncodeURL(dst, src []byte) int {
+	need := EncodedURLLen(len(src))
+	if len(dst) < need {
+		panic("vb64: EncodeURL destination too short")
+	}
+	checkDisjoint(dst[:need], src)
+	return int(C.vb64url_encode(bytePtr(dst), bytePtr(src), C.size_t(len(src))))
+}
+
+// EncodeURLToString returns the unpadded base64url encoding of src.
+func EncodeURLToString(src []byte) string {
+	dst := make([]byte, EncodedURLLen(len(src)))
+	EncodeURL(dst, src)
+	return unsafe.String(unsafe.SliceData(dst), len(dst))
+}
+
+// DecodeURL strictly decodes unpadded base64url. It rejects padding, the
+// characters + and /, and everything Decode rejects. It panics if dst is
+// shorter than DecodedURLLen(len(src)) or overlaps src.
+func DecodeURL(dst, src []byte) (int, error) {
+	capacity := DecodedURLLen(len(src))
+	if len(dst) < capacity {
+		panic("vb64: DecodeURL destination too short")
+	}
+	checkDisjoint(dst[:capacity], src)
+	n := C.vb64url_decode(bytePtr(dst), bytePtr(src), C.size_t(len(src)))
+	if n < 0 {
+		return 0, ErrInvalid
+	}
+	return int(n), nil
+}
+
+// DecodeURLString strictly decodes s as unpadded base64url.
+func DecodeURLString(s string) ([]byte, error) {
+	dst := make([]byte, DecodedURLLen(len(s)))
+	n, err := DecodeURL(dst, unsafe.Slice(unsafe.StringData(s), len(s)))
 	if err != nil {
 		return nil, err
 	}

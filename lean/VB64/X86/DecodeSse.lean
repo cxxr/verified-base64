@@ -9,17 +9,25 @@ set_option linter.unusedSimpArgs false
 namespace VB64.X86
 open Instr
 
+variable [A : Alphabet]
+
 /-- Error lane: nonzero iff the char is outside the alphabet. -/
 def errLane (c : Byte) : Byte :=
   pshufbV (vecOf decLutLo) (fun _ => c &&& 0x0f) 0 &&& pshufbV (vecOf decLutHi) (fun _ => c >>> 4) 0
 
-theorem errLane_zero : ∀ c : Byte, errLane c = 0 ↔ qok c = true := by decide
+theorem errLane_zero : ∀ c : Byte, errLane c = 0 ↔ qok c = true := by decide_alphabet
+
+/-- What `decIndex` adds to the high nibble. -/
+def cmpLane (c : Byte) : Byte :=
+  match A with
+  | .std => if c = 0x2f then 0xFF else 0
+  | .url => if c.slt 0x5f then 0xFF else 0
 
 /-- Value lane: the sextet, for alphabet chars. -/
 def valLane (c : Byte) : Byte :=
-  c + pshufbV (vecOf decLutRoll) (fun _ => (if c = 0x2f then (0xFF : Byte) else 0) + (c >>> 4)) 0
+  c + pshufbV (vecOf decLutRoll) (fun _ => cmpLane c + (c >>> 4)) 0
 
-theorem valLane_ok : ∀ c : Byte, qok c = true → valLane c = (qval c).setWidth 8 := by decide
+theorem valLane_ok : ∀ c : Byte, qok c = true → valLane c = (qval c).setWidth 8 := by decide_alphabet
 
 
 set_option maxHeartbeats 1000000 in
@@ -128,7 +136,7 @@ structure DRegs (s : State) : Prop where
   c7 : s.x 7 = vecOf (splat 0x0f)
   c8 : s.x 8 = vecOf decLutLo
   c9 : s.x 9 = vecOf decLutHi
-  c10 : s.x 10 = vecOf (splat 0x2f)
+  c10 : s.x 10 = vecOf (splat decCmp)
   c11 : s.x 11 = vecOf decLutRoll
   c12 : s.x 12 = vecOf (words 0x0140)
   c13 : s.x 13 = vecOf (dwords 0x00011000)
@@ -139,7 +147,7 @@ def errV (v : V) : V :=
   lane (· &&& ·) (pshufbV (vecOf decLutLo) (lane (· &&& ·) v (vecOf (splat 0x0f)))) (pshufbV (vecOf decLutHi) (hiV v))
 def valV (v : V) : V :=
   lane (· + ·) v (pshufbV (vecOf decLutRoll)
-    (lane (· + ·) (lane (fun a b => if a = b then 0xFF else 0) v (vecOf (splat 0x2f))) (hiV v)))
+    (lane (· + ·) (fun i => cmpLane (v i)) (hiV v)))
 def coreV (v : V) : V :=
   pshufbV (maddwdV (maddubswV (valV v) (vecOf (words 0x0140))) (vecOf (dwords 0x00011000))) (vecOf decPack)
 
@@ -155,7 +163,6 @@ theorem valV_lane (v : V) (i : Fin 16) : valV v i = valLane (v i) := by
   rw [lane_apply, vecOf_splat] at h
   simp only [valV, hiV, valLane, lane_apply]
   simp only [pshufbV, lane_apply, vecOf_splat, h]
-  rfl
 
 theorem coreV_ok (v : V) (h : ∀ i, qok (v i) = true) : coreV v = dpack (fun i => qval (v i)) := by
   have hv : valV v = fun i => (qval (v i)).setWidth 8 := by
@@ -165,27 +172,41 @@ theorem coreV_ok (v : V) (h : ∀ i, qok (v i) = true) : coreV v = dpack (fun i 
   rfl
 
 def decSsePre : List Instr := decSseBody.take 21
-theorem decSseBody_split : decSseBody = decSsePre ++ [storeq rdi 0 0, psrldq 0 8, stored rdi 8 0] ++ dSseAdv := rfl
+theorem decSseBody_split : decSseBody = decSsePre ++ [storeq rdi 0 0, psrldq 0 8, stored rdi 8 0] ++ dSseAdv := by
+  cases A <;> rfl
+
+omit A in
+theorem cmp_std (v : V) : lane (fun a b => if a = b then (0xFF : Byte) else 0) v (vecOf (splat (@decCmp .std))) =
+    fun i => @cmpLane .std (v i) := by
+  funext i; simp [lane, vecOf_splat, cmpLane, decCmp, char63]
+omit A in
+theorem cmp_url (v : V) : lane (fun a b => if b.slt a then (0xFF : Byte) else 0) (vecOf (splat (@decCmp .url))) v =
+    fun i => @cmpLane .url (v i) := by
+  funext i; simp [lane, vecOf_splat, cmpLane, decCmp, char63]
 
 theorem decSsePre_x0 (s : State) (hR : DRegs s) :
     (isa.runBlock decSsePre s).x 0 = coreV (loadV s rsi 0) := by
-  simp only [decSsePre, decSseBody, List.take]
-  vsimp
-  simp only [hR.c7, hR.c8, hR.c9, hR.c10, hR.c11, hR.c12, hR.c13, hR.c14, coreV, valV, hiV]
-  simp (config := {decide := true})
+  obtain ⟨c7, c8, c9, c10, c11, c12, c13, c14⟩ := hR
+  cases A <;>
+  · simp only [decSsePre, decSseBody, decIndex, List.cons_append, List.nil_append, List.take]
+    vsimp
+    simp only [c7, c8, c9, c10, c11, c12, c13, c14, coreV, valV, hiV, ← cmp_std, ← cmp_url]
+    simp (config := {decide := true})
 
 theorem decSsePre_x6 (s : State) (hR : DRegs s) :
     (isa.runBlock decSsePre s).x 6 = lane (· ||| ·) (s.x 6) (errV (loadV s rsi 0)) := by
-  simp only [decSsePre, decSseBody, List.take]
-  vsimp
-  simp only [hR.c7, hR.c8, hR.c9, hR.c10, hR.c11, hR.c12, hR.c13, hR.c14, errV, hiV]
-  simp (config := {decide := true})
+  obtain ⟨c7, c8, c9, c10, c11, c12, c13, c14⟩ := hR
+  cases A <;>
+  · simp only [decSsePre, decSseBody, decIndex, List.cons_append, List.nil_append, List.take]
+    vsimp
+    simp only [c7, c8, c9, c10, c11, c12, c13, c14, errV, hiV]
+    simp (config := {decide := true})
 
 theorem decSsePre_r (s : State) (r : Reg) : (isa.runBlock decSsePre s).r r = s.r r :=
-  r_block [] (by decide) s r (by simp)
-theorem decSsePre_mem (s : State) : (isa.runBlock decSsePre s).mem = s.mem := mem_block (by decide) s
+  r_block [] (by decide_alphabet) s r (by simp)
+theorem decSsePre_mem (s : State) : (isa.runBlock decSsePre s).mem = s.mem := mem_block (by decide_alphabet) s
 theorem decSsePre_x (s : State) (k : X) (hk : 7 ≤ k.val) : (isa.runBlock decSsePre s).x k = s.x k :=
-  x_block [0, 1, 2, 3, 4, 5, 6] (by decide) s k (by
+  x_block [0, 1, 2, 3, 4, 5, 6] (by decide_alphabet) s k (by
     simp only [List.mem_cons, List.not_mem_nil, or_false]; intro h
     rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> revert hk <;> decide)
 

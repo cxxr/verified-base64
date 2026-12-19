@@ -13,6 +13,9 @@ Every byte string has exactly one accepted encoding. `c2VhbA==` decodes to
 also rejects whitespace, missing padding and characters outside the standard
 RFC 4648 alphabet.
 
+The same rules apply to unpadded base64url, the form JWTs use, through a
+separate set of functions. Each form rejects the other's characters.
+
 ## Try it
 
 Run the examples from the repository root on AArch64 or x86-64 Linux or macOS
@@ -29,6 +32,7 @@ import vb64
 
 print(vb64.encode(b"seal"))     # b'c2VhbA=='
 print(vb64.decode("c2VhbA=="))  # b'seal'
+print(vb64.encode_url(b"\xfb\xff"))  # b'-_8'
 print(vb64.impl())              # Selected CPU implementation
 ```
 
@@ -97,7 +101,7 @@ func main() {
 
 ## What Lean checks
 
-![The same 16 routines in Lean are checked by proofs and printed as assembly for AArch64, ARMv7, x86-64 and i686.](docs/verification.svg)
+![The same 32 routines in Lean are checked by proofs and printed as assembly for AArch64, ARMv7, x86-64 and i686.](docs/verification.svg)
 
 Lean checks that each routine returns the specified result, stays within
 permitted memory and preserves the required registers. With public inputs
