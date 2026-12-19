@@ -1,9 +1,7 @@
 /* Runtime dispatch (tested, not proven). */
 
-/* The x86-64 assembly reads its arguments from the System V registers. A
-   Windows build would link, then use the wrong ones. */
-#if defined(_WIN32)
-#error "vb64 does not support Windows yet"
+#if defined(_WIN32) && !defined(__x86_64__) && !defined(__aarch64__)
+#error "vb64 on Windows needs GCC or Clang and a 64-bit target"
 #endif
 
 #if defined(__ARMEB__) || defined(__AARCH64EB__) || \
@@ -78,12 +76,17 @@ const char *vb64_impl(void) { return pick() ? "aarch64-neon-dit" : "aarch64-neon
 #elif defined(__x86_64__)
 #include <cpuid.h>
 #include <stdlib.h>
-size_t vb64_encode_avx2(uint8_t *, const uint8_t *, size_t);
-ptrdiff_t vb64_decode_avx2(uint8_t *, const uint8_t *, size_t);
-size_t vb64_encode_ssse3(uint8_t *, const uint8_t *, size_t);
-ptrdiff_t vb64_decode_ssse3(uint8_t *, const uint8_t *, size_t);
-size_t vb64_encode_x64(uint8_t *, const uint8_t *, size_t);
-ptrdiff_t vb64_decode_x64(uint8_t *, const uint8_t *, size_t);
+
+/* The assembly takes System V arguments on every OS. Windows and Cygwin use
+   other registers and preserve rdi, rsi and xmm6-xmm15 across calls. The
+   attribute makes the compiler move and save them. It has no effect elsewhere. */
+#define SYSV __attribute__((sysv_abi))
+SYSV size_t vb64_encode_avx2(uint8_t *, const uint8_t *, size_t);
+SYSV ptrdiff_t vb64_decode_avx2(uint8_t *, const uint8_t *, size_t);
+SYSV size_t vb64_encode_ssse3(uint8_t *, const uint8_t *, size_t);
+SYSV ptrdiff_t vb64_decode_ssse3(uint8_t *, const uint8_t *, size_t);
+SYSV size_t vb64_encode_x64(uint8_t *, const uint8_t *, size_t);
+SYSV ptrdiff_t vb64_decode_x64(uint8_t *, const uint8_t *, size_t);
 
 enum { IMPL_SCALAR, IMPL_SSSE3, IMPL_AVX2 };
 

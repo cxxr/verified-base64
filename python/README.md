@@ -23,4 +23,5 @@ extension requires the GIL and no longer opts into free-threaded execution.
 The Python decoder branches on validity and output length.
 
 From the repository root, install with `pip install .` or build in place and
-run the tests with `make py-test`.
+run the tests with `make py-test`. On Windows, put MinGW-w64's `gcc` on `PATH`
+first.

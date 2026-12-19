@@ -1,5 +1,5 @@
 #!/bin/sh
-# Check both enable sites and reject big-endian Arm and Windows builds.
+# Check both enable sites and reject big-endian Arm and 32-bit Windows builds.
 set -eu
 
 awk '
@@ -31,4 +31,4 @@ for endian in __ARMEB__ __AARCH64EB__; do
 done
 check_rejection "$endian_error" ${CC:-cc} -E -D__arm__ -D__ARMEB__ asm/armv7.S -o /dev/null
 check_rejection "$endian_error" ${CC:-cc} -E -D__aarch64__ -D__AARCH64EB__ asm/aarch64.S -o /dev/null
-check_rejection 'vb64 does not support Windows' ${CC:-cc} -E -D_WIN32 -Iinclude src/dispatch.c -o /dev/null
+check_rejection 'vb64 on Windows needs' ${CC:-cc} -E -D_WIN32 -U__x86_64__ -U__aarch64__ -Iinclude src/dispatch.c -o /dev/null

@@ -1,10 +1,16 @@
 /* Differential tests against tests/ref.h, RFC 4648 vectors, and guard pages
    to catch out-of-bounds reads and writes. */
+#define __USE_MINGW_ANSI_STDIO 1
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
 #include <sys/mman.h>
 #include <unistd.h>
+#endif
 #include "vb64.h"
 #include "ref.h"
 
@@ -19,25 +25,53 @@ _Static_assert(VB64_ENCODED_LEN(3) == 4, "constant expression");
 _Static_assert(VB64_ENCODED_LEN(VB64_MAX_INPUT + 1) == SIZE_MAX, "constant overflow");
 #endif
 
+static void require(int ok, const char *what) {
+  if (!ok) { fprintf(stderr, "%s failed\n", what); exit(1); }
+}
+#if defined(_WIN32)
+static size_t page_size(void) { SYSTEM_INFO info; GetSystemInfo(&info); return info.dwPageSize; }
+static uint8_t *map_pages(size_t n) {
+  uint8_t *p = VirtualAlloc(NULL, n, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+  require(p != NULL, "VirtualAlloc");
+  return p;
+}
+static void protect(uint8_t *p, size_t n, DWORD access) {
+  DWORD old;
+  require(VirtualProtect(p, n, access, &old), "VirtualProtect");
+}
+static void no_access(uint8_t *p, size_t n) { protect(p, n, PAGE_NOACCESS); }
+static void read_only(uint8_t *p, size_t n) { protect(p, n, PAGE_READONLY); }
+static void unmap_pages(uint8_t *p, size_t n) { (void)n; VirtualFree(p, 0, MEM_RELEASE); }
+#else
+static size_t page_size(void) { return (size_t)sysconf(_SC_PAGESIZE); }
+static uint8_t *map_pages(size_t n) {
+  uint8_t *p = mmap(NULL, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+  require(p != MAP_FAILED, "mmap");
+  return p;
+}
+static void no_access(uint8_t *p, size_t n) { require(!mprotect(p, n, PROT_NONE), "mprotect"); }
+static void read_only(uint8_t *p, size_t n) { require(!mprotect(p, n, PROT_READ), "mprotect"); }
+static void unmap_pages(uint8_t *p, size_t n) { munmap(p, n); }
+#endif
+
 /* A buffer of n bytes that ends exactly at an inaccessible page. */
 typedef struct { uint8_t *base; size_t maplen; uint8_t *p; } guarded;
 static guarded galloc(size_t n) {
-  size_t pg = (size_t)sysconf(_SC_PAGESIZE);
+  size_t pg = page_size();
   size_t data = (n + pg - 1) / pg * pg;
   guarded g;
   g.maplen = data + pg;
-  g.base = mmap(NULL, g.maplen, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
-  if (g.base == MAP_FAILED) { perror("mmap"); exit(1); }
-  if (mprotect(g.base + data, pg, PROT_NONE)) { perror("mprotect"); exit(1); }
+  g.base = map_pages(g.maplen);
+  no_access(g.base + data, pg);
   g.p = g.base + data - n;
   return g;
 }
 /* Catch a write that restores the original bytes as well as an overrun. */
 static void seal_source(guarded g) {
-  size_t len = g.maplen - (size_t)sysconf(_SC_PAGESIZE);
-  if (len && mprotect(g.base, len, PROT_READ)) { perror("mprotect"); exit(1); }
+  size_t len = g.maplen - page_size();
+  if (len) read_only(g.base, len);
 }
-static void gfree(guarded g) { munmap(g.base, g.maplen); }
+static void gfree(guarded g) { unmap_pages(g.base, g.maplen); }
 
 typedef size_t (*encf)(uint8_t *, const uint8_t *, size_t);
 typedef ptrdiff_t (*decf)(uint8_t *, const uint8_t *, size_t);
@@ -48,12 +82,12 @@ static decf dec_fn = vb64_decode;
 size_t vb64_encode_neon(uint8_t *, const uint8_t *, size_t);
 ptrdiff_t vb64_decode_neon(uint8_t *, const uint8_t *, size_t);
 /* Only valid on CPUs with FEAT_DIT. */
-static unsigned long dit_get(void) { unsigned long v; __asm__ volatile("mrs %0, S3_3_C4_C2_5" : "=r"(v)); return v; }
+static uint64_t dit_get(void) { uint64_t v; __asm__ volatile("mrs %0, S3_3_C4_C2_5" : "=r"(v)); return v; }
 static void dit_on(void) { __asm__ volatile(".inst 0xd503415f" ::: "memory"); }
 static void dit_off(void) { __asm__ volatile(".inst 0xd503405f" ::: "memory"); }
 /* When set, every call must leave DIT as it found it. */
 static int check_dit = 0;
-static unsigned long dit_want;
+static uint64_t dit_want;
 #endif
 static void dit_check(const char *what, size_t n) {
 #if defined(__aarch64__)
@@ -172,10 +206,63 @@ static void suite(void) {
   free(buf); free(enc);
 }
 
+#if defined(_WIN32) && defined(__x86_64__)
+typedef struct { uint8_t xmm[10][16]; uint64_t rdi, rsi; } saved_regs;
+
+/* Load the registers that Windows callers expect preserved, call fn and
+   record them again. The 32 bytes are the home space Windows calls require. */
+static void call_with_regs(void *fn, uint8_t *dst, const uint8_t *src, size_t n,
+                           const saved_regs *before, saved_regs *after) {
+  register const saved_regs *in __asm__("r12") = before;
+  register saved_regs *out __asm__("r13") = after;
+  register void *target __asm__("r14") = fn;
+  register size_t len __asm__("r8") = n;
+  __asm__ volatile(
+    "movdqu 0(%[in]), %%xmm6\n\t"    "movdqu 16(%[in]), %%xmm7\n\t"
+    "movdqu 32(%[in]), %%xmm8\n\t"   "movdqu 48(%[in]), %%xmm9\n\t"
+    "movdqu 64(%[in]), %%xmm10\n\t"  "movdqu 80(%[in]), %%xmm11\n\t"
+    "movdqu 96(%[in]), %%xmm12\n\t"  "movdqu 112(%[in]), %%xmm13\n\t"
+    "movdqu 128(%[in]), %%xmm14\n\t" "movdqu 144(%[in]), %%xmm15\n\t"
+    "movq 160(%[in]), %%rdi\n\t"     "movq 168(%[in]), %%rsi\n\t"
+    "movq %%rsp, %%rbx\n\t"
+    "andq $-16, %%rsp\n\t"
+    "subq $32, %%rsp\n\t"
+    "callq *%[target]\n\t"
+    "movq %%rbx, %%rsp\n\t"
+    "movdqu %%xmm6, 0(%[out])\n\t"    "movdqu %%xmm7, 16(%[out])\n\t"
+    "movdqu %%xmm8, 32(%[out])\n\t"   "movdqu %%xmm9, 48(%[out])\n\t"
+    "movdqu %%xmm10, 64(%[out])\n\t"  "movdqu %%xmm11, 80(%[out])\n\t"
+    "movdqu %%xmm12, 96(%[out])\n\t"  "movdqu %%xmm13, 112(%[out])\n\t"
+    "movdqu %%xmm14, 128(%[out])\n\t" "movdqu %%xmm15, 144(%[out])\n\t"
+    "movq %%rdi, 160(%[out])\n\t"     "movq %%rsi, 168(%[out])"
+    : "+c"(dst), "+d"(src), "+r"(len)
+    : [in] "r"(in), [out] "r"(out), [target] "r"(target)
+    : "rax", "rbx", "rdi", "rsi", "r9", "r10", "r11", "cc", "memory",
+      "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "xmm8",
+      "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15");
+}
+
+static void windows_registers(void) {
+  uint8_t bytes[300], text[400], back[300];
+  saved_regs before, after;
+  for (size_t i = 0; i < sizeof bytes; i++) bytes[i] = (uint8_t)rnd();
+  for (size_t i = 0; i < sizeof before; i++) ((uint8_t *)&before)[i] = (uint8_t)rnd();
+  call_with_regs((void *)vb64_encode, text, bytes, sizeof bytes, &before, &after);
+  CHECK(!memcmp(&before, &after, sizeof before), "encode changed a saved register");
+  call_with_regs((void *)vb64_decode, back, text, sizeof text, &before, &after);
+  CHECK(!memcmp(&before, &after, sizeof before), "decode changed a saved register");
+  CHECK(!memcmp(bytes, back, sizeof bytes), "round trip with saved registers");
+  printf("Windows saved registers preserved\n");
+}
+#endif
+
 int main(void) {
   sizing();
   printf("implementation: %s\n", vb64_impl());
   suite();
+#if defined(_WIN32) && defined(__x86_64__)
+  windows_registers();
+#endif
 #if defined(__aarch64__)
   if (strstr(vb64_impl(), "-dit")) {
     /* DIT off at entry, then DIT already on at entry: both must restore it. */

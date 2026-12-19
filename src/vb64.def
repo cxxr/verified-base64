@@ -1,0 +1,5 @@
+EXPORTS
+  vb64_encode
+  vb64_encode_checked
+  vb64_decode
+  vb64_impl

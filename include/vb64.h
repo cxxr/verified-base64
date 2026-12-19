@@ -9,7 +9,7 @@ extern "C" {
 
 /* dst and src must not overlap; restrict lets compilers flag calls that
    pass the same buffer twice (GCC -Wrestrict, part of -Wall). */
-#ifdef __cplusplus
+#if defined(__cplusplus) || defined(_MSC_VER)
 #define VB64_RESTRICT __restrict
 #else
 #define VB64_RESTRICT restrict

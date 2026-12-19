@@ -17,7 +17,8 @@ RFC 4648 alphabet.
 
 Run the examples from the repository root on AArch64 or x86-64 Linux or macOS
 with a C compiler that supports C11 atomics. The assembly ships with the
-source, so you can build without Lean. Windows isn't supported yet. For ARMv7 and i686, see the [32-bit build instructions](IMPLEMENTATION.md#selecting-a-target).
+source, so you can build without Lean. For Windows, see the
+[MinGW instructions](IMPLEMENTATION.md#windows). For ARMv7 and i686, see the [32-bit build instructions](IMPLEMENTATION.md#selecting-a-target).
 
 ### Python
 

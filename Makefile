@@ -1,7 +1,6 @@
 CC ?= cc
 CFLAGS ?= -O2 -Wall -Wextra
 ARCH ?= $(shell uname -m | sed 's/arm64/aarch64/')
-BUILD := build/$(ARCH)
 ifeq ($(ARCH),x86_64)
   TARGET := $(if $(filter Darwin,$(shell uname)),-arch x86_64,)
   ASM := asm/x86_64.S
@@ -22,7 +21,18 @@ else
   ASM := asm/aarch64.S
 endif
 
-ifeq ($(shell uname),Darwin)
+# Decided by the compiler, so MinGW cross builds work from any host.
+WINDOWS := $(if $(findstring mingw,$(shell $(CC) -dumpmachine))$(findstring windows,$(shell $(CC) -dumpmachine)),1)
+BUILD := build/$(if $(WINDOWS),windows-)$(ARCH)
+PIC := -fPIC
+ifdef WINDOWS
+  TARGET :=
+  PIC :=
+  EXE := .exe
+  TEST_LDFLAGS := -static
+  SHARED := $(BUILD)/vb64.dll
+  SHARED_FLAGS := -shared src/vb64.def -Wl,--out-implib,$(BUILD)/libvb64.dll.a
+else ifeq ($(shell uname),Darwin)
   SHARED := $(BUILD)/libvb64.dylib
   SHARED_FLAGS := -dynamiclib -install_name @rpath/libvb64.dylib
 else
@@ -39,23 +49,23 @@ shared: $(SHARED)
 $(BUILD)/asm.o: $(ASM) | $(BUILD)
 	$(CC) $(TARGET) -c $< -o $@
 $(BUILD)/dispatch.o: src/dispatch.c include/vb64.h | $(BUILD)
-	$(CC) $(TARGET) $(CFLAGS) -fPIC -Iinclude -c $< -o $@
+	$(CC) $(TARGET) $(CFLAGS) $(PIC) -Iinclude -c $< -o $@
 $(BUILD)/libvb64.a: $(LIB_OBJS)
-	ar rcs $@ $^
+	$(AR) rcs $@ $^
 $(SHARED): $(LIB_OBJS)
 	$(CC) $(TARGET) $(SHARED_FLAGS) -o $@ $^
-$(BUILD)/test: tests/test.c tests/ref.h $(BUILD)/libvb64.a
-	$(CC) $(TARGET) $(CFLAGS) -Iinclude -o $@ tests/test.c $(BUILD)/libvb64.a
-$(BUILD)/bench: bench/bench.c $(BUILD)/libvb64.a
-	$(CC) $(TARGET) $(CFLAGS) -Iinclude -Itests -o $@ bench/bench.c $(BUILD)/libvb64.a
+$(BUILD)/test$(EXE): tests/test.c tests/ref.h $(BUILD)/libvb64.a
+	$(CC) $(TARGET) $(CFLAGS) -Iinclude -o $@ tests/test.c $(BUILD)/libvb64.a $(TEST_LDFLAGS)
+$(BUILD)/bench$(EXE): bench/bench.c $(BUILD)/libvb64.a
+	$(CC) $(TARGET) $(CFLAGS) -Iinclude -Itests -o $@ bench/bench.c $(BUILD)/libvb64.a $(TEST_LDFLAGS)
 $(BUILD):
 	mkdir -p $@
 
-$(BUILD)/race: tests/race.c $(BUILD)/libvb64.a
-	$(CC) $(TARGET) $(CFLAGS) -pthread -Iinclude -o $@ $^
-test: $(BUILD)/test $(BUILD)/race test-assembly
-	$(RUN) $(BUILD)/race
-	$(RUN) $(BUILD)/test
+$(BUILD)/race$(EXE): tests/race.c $(BUILD)/libvb64.a
+	$(CC) $(TARGET) $(CFLAGS) -pthread -Iinclude -o $@ $^ $(TEST_LDFLAGS)
+test: $(BUILD)/test$(EXE) $(BUILD)/race$(EXE) test-assembly
+	$(RUN) $(BUILD)/race$(EXE)
+	$(RUN) $(BUILD)/test$(EXE)
 test-assembly:
 	CC="$(CC)" sh tests/assembly.sh
 # Instrument dispatch.c itself, including its first access to the cache.
@@ -63,14 +73,14 @@ test-tsan: $(BUILD)/asm.o
 	$(CC) $(TARGET) $(CFLAGS) -g -fsanitize=thread -pthread -Iinclude \
 	  -o $(BUILD)/race-tsan tests/race.c src/dispatch.c $<
 	$(RUN) $(BUILD)/race-tsan
-bench: $(BUILD)/bench
-	$(RUN) $(BUILD)/bench
+bench: $(BUILD)/bench$(EXE)
+	$(RUN) $(BUILD)/bench$(EXE)
 GOARCH_x86_64 := amd64
 GOARCH_aarch64 := arm64
 GOARCH_armv7 := arm
 GOARCH_i686 := 386
 go-test: check-go
-	cd go && CGO_ENABLED=1 GOARCH=$(GOARCH_$(ARCH)) GOARM=7 CC="$(CC) $(TARGET)" \
+	cd go && $(if $(WINDOWS),GOOS=windows )CGO_ENABLED=1 GOARCH=$(GOARCH_$(ARCH)) GOARM=7 CC="$(CC) $(TARGET)" \
 	  go test -count=1 $(if $(RUN),-exec "$(RUN)") ./...
 
 # Go compiles only the files inside its package, so go/ holds copies.

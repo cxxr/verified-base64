@@ -320,7 +320,7 @@ with C11 atomics, an assembler and `ar`. The proof build uses `elan` and the
 | Command | Purpose |
 | --- | --- |
 | `make` | Build `build/<arch>/libvb64.a` from the checked-in assembly and C dispatch. |
-| `make shared` | Build `libvb64.dylib` on macOS or `libvb64.so` on Linux in the same directory. |
+| `make shared` | Build `libvb64.dylib` on macOS, `libvb64.so` on Linux or `vb64.dll` on Windows in the same directory. |
 | `make proofs` | Run `lake build` under `lean/`, including the negative controls. |
 | `make check-asm` | Build the proofs, emit to a separate directory and compare all four sources. |
 | `make asm` | Regenerate the checked-in assembly after editing Lean, then run `make sync-go`. |
@@ -365,12 +365,34 @@ The same `ARCH` selection works with `make go-test`. Normal `go build` and
 For Python, `python3 -m pip install .` compiles the extension, dispatch and
 host assembly together.
 
-Windows builds stop with an error. The x86-64 routines take System V
-arguments, which differ from the Windows calling convention.
-
 [The CI workflow](.github/workflows/ci.yml) checks the proofs and generated
-assembly, tests Linux and macOS on both 64-bit architectures, and runs the
-32-bit targets under QEMU.
+assembly, tests Linux, macOS and Windows on both 64-bit architectures, and
+runs the 32-bit targets under QEMU.
+
+### Windows
+
+Build with GCC or Clang from MinGW-w64, for example in an MSYS2 shell. The
+Makefile recognizes Windows from the compiler, so cross builds work too.
+Output goes to `build/windows-<arch>/`.
+
+```sh
+make test ARCH=x86_64 CC=gcc
+make test ARCH=aarch64 CC=clang AR=llvm-ar
+make shared ARCH=x86_64 CC=x86_64-w64-mingw32-gcc AR=x86_64-w64-mingw32-ar
+```
+
+The x86-64 assembly keeps its System V arguments on every OS. Windows passes
+arguments in other registers and expects calls to preserve `rdi`, `rsi` and
+`xmm6–xmm15`. The `sysv_abi` attribute in [dispatch.c](src/dispatch.c) makes
+the C compiler move and save them, so that conversion is trusted, not proven.
+Call the functions in [vb64.h](include/vb64.h), never the assembly symbols.
+`vb64.dll` exports only the former. On ARM64 both conventions match.
+DIT detection is not implemented there, so dispatch uses plain NEON.
+
+MSVC cannot build the library. 32-bit Windows builds stop with an error.
+On x86-64, `python -m pip install .` works with the standard Windows Python
+when MinGW-w64's `gcc` is on `PATH`. The Python package is untested on ARM64
+Windows.
 
 ### Regression coverage
 
@@ -379,10 +401,11 @@ assembly, tests Linux and macOS on both 64-bit architectures, and runs the
   substituted at each position of two eight-byte templates. Read-only source
   pages catch writes even if they restore the original value. Guard pages
   catch accesses past either buffer. On DIT hardware the suite also checks
-  restoration from both initial settings and exercises plain NEON.
+  restoration from both initial settings and exercises plain NEON. On x86-64
+  Windows it checks that calls preserve `rdi`, `rsi` and `xmm6–xmm15`.
 - [The race test](tests/race.c) starts eight threads in a fresh process.
   [Assembly checks](tests/assembly.sh) test both DIT enable sites and
-  rejection of big-endian Arm and Windows builds.
+  rejection of big-endian Arm and 32-bit Windows builds.
 - [Go tests](go/vb64_test.go) compare with the standard library, account
   for its newline behavior and exercise integer limits and overlap.
   [Python tests](python/tests/test_vb64.py) move an invalid character between
