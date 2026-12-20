@@ -1,4 +1,4 @@
-package com.plaid.vb64;
+package me.seancassidy.vb64;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;

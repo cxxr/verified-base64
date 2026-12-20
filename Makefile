@@ -120,7 +120,7 @@ js-test: check-js
 # is a folder of <platform>/<library>, by default with this platform only.
 JAVA_OUT := build/java
 JAVA_NATIVE ?= $(BUILD)/java-native
-JAVA_LIB := com/plaid/vb64/native
+JAVA_LIB := me/seancassidy/vb64/native
 JAR := $(JAVA_OUT)/verified-base64.jar
 PATH_SEP := $(if $(WINDOWS),;,:)
 $(BUILD)/java-native: $(SHARED)
@@ -134,7 +134,7 @@ java: $(JAVA_NATIVE)
 	jar --create --file $(JAR) -C $(JAVA_OUT)/main .
 java-test: java
 	javac --release 22 -Xlint:all -Werror -cp $(JAR) -d $(JAVA_OUT)/test $(shell find java/src/test -name '*.java')
-	java --enable-native-access=ALL-UNNAMED -cp "$(JAR)$(PATH_SEP)$(JAVA_OUT)/test" com.plaid.vb64.VerifiedBase64Test
+	java --enable-native-access=ALL-UNNAMED -cp "$(JAR)$(PATH_SEP)$(JAVA_OUT)/test" me.seancassidy.vb64.VerifiedBase64Test
 
 # Builds the CPython extension without setuptools and runs its tests.
 PYTHON ?= python3

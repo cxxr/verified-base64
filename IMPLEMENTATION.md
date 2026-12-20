@@ -25,7 +25,7 @@ you may still be testing the old assembly.
 | New instruction or addressing mode | Target `Isa.lean` | `step`, `leak`, printer, register effects, memory footprint and [Encodable.lean](lean/VB64/Encodable.lean) |
 | Execution or observation semantics | [Machine.lean](lean/VB64/Machine.lean) | [Access.lean](lean/VB64/Access.lean), [AccessRules.lean](lean/VB64/AccessRules.lean), [Effects.lean](lean/VB64/Effects.lean) |
 | Exported symbol or CPU selection | [Routines.lean](lean/VB64/Routines.lean), [Emit.lean](lean/Emit.lean), [dispatch.c](src/dispatch.c) | [C header](include/vb64.h), [Makefile](Makefile), [Python build](setup.py), `make sync-go` |
-| Language binding | [Go](go/vb64.go), [CPython](python/vb64/_vb64.c), [Java](java/src/main/java/com/plaid/vb64), [TypeScript](js/src/index.ts) | [Go tests](go/vb64_test.go), [Python tests](python/tests/test_vb64.py), [Java tests](java/src/test/java/com/plaid/vb64/VerifiedBase64Test.java), [TypeScript tests](js/test/index.test.ts) |
+| Language binding | [Go](go/vb64.go), [CPython](python/vb64/_vb64.c), [Java](java/src/main/java/me/seancassidy/vb64), [TypeScript](js/src/index.ts) | [Go tests](go/vb64_test.go), [Python tests](python/tests/test_vb64.py), [Java tests](java/src/test/java/me/seancassidy/vb64/VerifiedBase64Test.java), [TypeScript tests](js/test/index.test.ts) |
 
 ### Changing a routine
 

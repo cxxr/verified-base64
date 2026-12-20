@@ -1,4 +1,4 @@
 /** Strict base64 and base64url backed by assembly that is proven correct in Lean. */
-module com.plaid.vb64 {
-  exports com.plaid.vb64;
+module me.seancassidy.vb64 {
+  exports me.seancassidy.vb64;
 }

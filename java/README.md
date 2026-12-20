@@ -4,7 +4,7 @@ Strict Base64 and base64url for Java 22 and later, backed by assembly that is
 proven correct in Lean. No dependencies.
 
 ```java
-import com.plaid.vb64.VerifiedBase64;
+import me.seancassidy.vb64.VerifiedBase64;
 
 VerifiedBase64.encode("seal".getBytes());               // "c2VhbA=="
 VerifiedBase64.decode("c2VhbA==");                      // the bytes of "seal"
@@ -26,13 +26,13 @@ matters.
 
 - Java 22 or later, for the [foreign function API](https://openjdk.org/jeps/454).
 - Start Java with `--enable-native-access=ALL-UNNAMED`, or with
-  `--enable-native-access=com.plaid.vb64` if the jar is on the module path. Java
-  prints a warning without it, and will refuse to load the library in a future
-  release.
+  `--enable-native-access=me.seancassidy.vb64` if the jar is on the module path.
+  Java prints a warning without it, and will refuse to load the library in a
+  future release.
 - Linux with glibc, macOS or Windows, on x86-64 or ARM64. The jar holds a
   native library for each. It is copied to a new temporary directory and loaded
   from there. Linux and macOS delete the copy at once. Windows may leave it
-  behind. Set `-Dcom.plaid.vb64.library=/path/to/library` to load your own
+  behind. Set `-Dme.seancassidy.vb64.library=/path/to/library` to load your own
   build instead.
 
 ## What is proven

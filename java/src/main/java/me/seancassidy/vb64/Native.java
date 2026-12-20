@@ -1,4 +1,4 @@
-package com.plaid.vb64;
+package me.seancassidy.vb64;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -16,7 +16,7 @@ import java.util.Locale;
 /** Loads the native library for this platform and binds its functions. */
 final class Native {
   /** Path of a library to load instead of the one in the jar. */
-  private static final String LIBRARY_PROPERTY = "com.plaid.vb64.library";
+  private static final String LIBRARY_PROPERTY = "me.seancassidy.vb64.library";
 
   private static final Linker LINKER = Linker.nativeLinker();
   private static final SymbolLookup LIBRARY = load();

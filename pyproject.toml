@@ -12,7 +12,7 @@ license-files = ["LICENSE"]
 requires-python = ">=3.9"
 
 [project.urls]
-Repository = "https://github.com/plaid/verified-base64"
+Repository = "https://github.com/cxxr/verified-base64"
 
 [tool.setuptools]
 packages = ["vb64"]

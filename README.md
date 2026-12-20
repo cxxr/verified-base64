@@ -99,7 +99,7 @@ package main
 import (
     "fmt"
 
-    vb64 "github.com/plaid/verified-base64/go"
+    vb64 "github.com/cxxr/verified-base64/go"
 )
 
 func main() {
@@ -125,7 +125,7 @@ Save this as `Seal.java`. The [Java package](java/README.md) needs JDK 22 or
 later and uses no JNI.
 
 ```java
-import com.plaid.vb64.VerifiedBase64;
+import me.seancassidy.vb64.VerifiedBase64;
 
 public class Seal {
     public static void main(String[] args) {

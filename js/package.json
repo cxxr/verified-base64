@@ -5,7 +5,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/plaid/verified-base64.git",
+    "url": "git+https://github.com/cxxr/verified-base64.git",
     "directory": "js"
   },
   "type": "module",

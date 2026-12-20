@@ -1,3 +1,3 @@
-module github.com/plaid/verified-base64/go
+module github.com/cxxr/verified-base64/go
 
 go 1.22
