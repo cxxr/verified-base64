@@ -9,6 +9,14 @@
 #error "vb64 requires little-endian byte order"
 #endif
 
+#if (defined(__x86_64__) || defined(__aarch64__)) && __SIZEOF_POINTER__ != 8
+#error "vb64 needs 64-bit pointers on this architecture"
+#endif
+
+#if defined(__CYGWIN__) && defined(__clang__)
+#error "vb64 on Cygwin needs GCC, because Clang ignores sysv_abi there"
+#endif
+
 #include "vb64.h"
 #include <stdatomic.h>
 

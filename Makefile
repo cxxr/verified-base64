@@ -1,6 +1,6 @@
 CC ?= cc
 CFLAGS ?= -O2 -Wall -Wextra
-ARCH ?= $(shell uname -m | sed 's/arm64/aarch64/')
+ARCH ?= $(shell uname -m | sed 's/^arm64$$/aarch64/; s/^amd64$$/x86_64/; s/^i[3-6]86$$/i686/; s/^armv7.*/armv7/')
 ifeq ($(ARCH),x86_64)
   TARGET := $(if $(filter Darwin,$(shell uname)),-arch x86_64,)
   ASM := asm/x86_64.S
@@ -16,9 +16,11 @@ else ifeq ($(ARCH),i686)
   TARGET :=
   ASM := asm/i686.S
   RUN ?= $(if $(filter i686 i386,$(shell uname -m)),,qemu-i386 -L /usr/i686-linux-gnu)
-else
+else ifeq ($(ARCH),aarch64)
   TARGET := $(if $(filter Darwin,$(shell uname)),-arch arm64,)
   ASM := asm/aarch64.S
+else
+  $(error unknown ARCH $(ARCH): use aarch64, x86_64, armv7 or i686)
 endif
 
 # Decided by the compiler, so MinGW cross builds work from any host.
@@ -32,7 +34,7 @@ ifdef WINDOWS
   TEST_LDFLAGS := -static
   SHARED := $(BUILD)/vb64.dll
   IMPLIB := $(BUILD)/libvb64.dll.a
-  SHARED_FLAGS := -shared src/vb64.def -Wl,--out-implib,$(IMPLIB)
+  SHARED_FLAGS := -shared -Wl,--out-implib,$(IMPLIB)
 else ifeq ($(shell uname),Darwin)
   SHARED := $(BUILD)/libvb64.dylib
   SHARED_FLAGS := -dynamiclib -install_name @rpath/libvb64.dylib
@@ -43,7 +45,7 @@ endif
 
 LIB_OBJS := $(BUILD)/asm.o $(BUILD)/dispatch.o
 
-.PHONY: all shared dist test test-tsan test-assembly bench go-test sync-go check-go js-test sync-js check-js java java-test py-test proofs asm check-asm clean
+.PHONY: all shared dist test test-tsan test-assembly test-exports bench go-test sync-go check-go js-test sync-js check-js java java-test py-test proofs asm check-asm clean
 all: $(BUILD)/libvb64.a
 shared: $(SHARED)
 
@@ -61,9 +63,9 @@ $(BUILD)/dispatch.o: src/dispatch.c include/vb64.h | $(BUILD)
 	$(CC) $(TARGET) $(CFLAGS) $(PIC) -Iinclude -c $< -o $@
 $(BUILD)/libvb64.a: $(LIB_OBJS)
 	$(AR) rcs $@ $^
-$(SHARED): $(LIB_OBJS)
+$(SHARED): $(LIB_OBJS) $(if $(WINDOWS),src/vb64.def)
 	$(CC) $(TARGET) $(SHARED_FLAGS) -o $@ $^
-$(BUILD)/test$(EXE): tests/test.c tests/ref.h $(BUILD)/libvb64.a
+$(BUILD)/test$(EXE): tests/test.c tests/ref.h tests/regs.h $(BUILD)/libvb64.a
 	$(CC) $(TARGET) $(CFLAGS) -Iinclude -o $@ tests/test.c $(BUILD)/libvb64.a $(TEST_LDFLAGS)
 $(BUILD)/bench$(EXE): bench/bench.c $(BUILD)/libvb64.a
 	$(CC) $(TARGET) $(CFLAGS) -Iinclude -Itests -o $@ bench/bench.c $(BUILD)/libvb64.a $(TEST_LDFLAGS)
@@ -72,11 +74,13 @@ $(BUILD):
 
 $(BUILD)/race$(EXE): tests/race.c $(BUILD)/libvb64.a
 	$(CC) $(TARGET) $(CFLAGS) -pthread -Iinclude -o $@ $^ $(TEST_LDFLAGS)
-test: $(BUILD)/test$(EXE) $(BUILD)/race$(EXE) test-assembly
+test: $(BUILD)/test$(EXE) $(BUILD)/race$(EXE) test-assembly test-exports
 	$(RUN) $(BUILD)/race$(EXE)
 	$(RUN) $(BUILD)/test$(EXE)
 test-assembly:
 	CC="$(CC)" sh tests/assembly.sh
+test-exports: $(SHARED)
+	sh tests/exports.sh $(SHARED)
 # Instrument dispatch.c itself, including its first access to the cache.
 test-tsan: $(BUILD)/asm.o
 	$(CC) $(TARGET) $(CFLAGS) -g -fsanitize=thread -pthread -Iinclude \
@@ -92,11 +96,11 @@ go-test: check-go
 	cd go && $(if $(WINDOWS),GOOS=windows )CGO_ENABLED=1 GOARCH=$(GOARCH_$(ARCH)) GOARM=7 CC="$(CC) $(TARGET)" \
 	  go test -count=1 $(if $(RUN),-exec "$(RUN)") ./...
 
-# Go compiles only the files inside its package, so go/ holds copies.
+# Go and npm take only the files inside their package, so go/ and js/ hold copies.
 GO_COPIES := include/vb64.h:go/vb64.h src/dispatch.c:go/dispatch.c \
   asm/aarch64.S:go/vb64_arm64.S asm/x86_64.S:go/vb64_amd64.S \
-  asm/armv7.S:go/vb64_arm.S asm/i686.S:go/vb64_386.S
-JS_COPIES := asm/wasm.ts:js/src/wasm.ts
+  asm/armv7.S:go/vb64_arm.S asm/i686.S:go/vb64_386.S LICENSE:go/LICENSE
+JS_COPIES := asm/wasm.ts:js/src/wasm.ts LICENSE:js/LICENSE
 sync-go:
 	$(foreach p,$(GO_COPIES),cp $(subst :, ,$(p)) &&) true
 sync-js:
@@ -132,16 +136,19 @@ java-test: java
 	javac --release 22 -Xlint:all -Werror -cp $(JAR) -d $(JAVA_OUT)/test $(shell find java/src/test -name '*.java')
 	java --enable-native-access=ALL-UNNAMED -cp "$(JAR)$(PATH_SEP)$(JAVA_OUT)/test" com.plaid.vb64.VerifiedBase64Test
 
-# Builds the CPython extension in place (no setuptools needed) and runs its tests.
+# Builds the CPython extension without setuptools and runs its tests.
 PYTHON ?= python3
-PY_EXT := python/vb64/_vb64$(shell $(PYTHON) -c 'import sysconfig; print(sysconfig.get_config_var("EXT_SUFFIX"))')
+PY_PACKAGE := $(BUILD)/python/vb64
+PY_EXT := $(PY_PACKAGE)/_vb64$(shell $(PYTHON) -c 'import sysconfig; print(sysconfig.get_config_var("EXT_SUFFIX"))')
 PY_LINK := $(if $(filter Darwin,$(shell uname)),-bundle -undefined dynamic_lookup,-shared)
 $(PY_EXT): python/vb64/_vb64.c include/vb64.h $(LIB_OBJS)
+	mkdir -p $(PY_PACKAGE)
 	$(CC) $(TARGET) $(CFLAGS) -fPIC $(PY_LINK) -Iinclude \
 	  -I$(shell $(PYTHON) -c 'import sysconfig; print(sysconfig.get_config_var("INCLUDEPY"))') \
 	  -o $@ python/vb64/_vb64.c $(LIB_OBJS)
 py-test: $(PY_EXT)
-	cd python && $(RUN) $(PYTHON) -m unittest discover -s tests -v
+	cp python/vb64/__init__.py $(PY_PACKAGE)/
+	PYTHONPATH=$(BUILD)/python $(RUN) $(PYTHON) -m unittest discover -s python/tests -v
 
 proofs:
 	cd lean && lake build

@@ -13,6 +13,7 @@
 #endif
 #include "vb64.h"
 #include "ref.h"
+#include "regs.h"
 
 static uint64_t rng = 0x9E3779B97F4A7C15ull;
 static uint64_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; return rng; }
@@ -54,22 +55,24 @@ static void read_only(uint8_t *p, size_t n) { require(!mprotect(p, n, PROT_READ)
 static void unmap_pages(uint8_t *p, size_t n) { munmap(p, n); }
 #endif
 
-/* A buffer of n bytes that ends exactly at an inaccessible page. */
+/* A buffer of n bytes with an inaccessible page right after it, or right
+   before it if at_start is set. */
 typedef struct { uint8_t *base; size_t maplen; uint8_t *p; } guarded;
-static guarded galloc(size_t n) {
+static guarded galloc(size_t n, int at_start) {
   size_t pg = page_size();
   size_t data = (n + pg - 1) / pg * pg;
   guarded g;
-  g.maplen = data + pg;
+  g.maplen = data + 2 * pg;
   g.base = map_pages(g.maplen);
-  no_access(g.base + data, pg);
-  g.p = g.base + data - n;
+  no_access(g.base, pg);
+  no_access(g.base + pg + data, pg);
+  g.p = g.base + pg + (at_start ? 0 : data - n);
   return g;
 }
 /* Catch a write that restores the original bytes as well as an overrun. */
 static void seal_source(guarded g) {
-  size_t len = g.maplen - page_size();
-  if (len) read_only(g.base, len);
+  size_t pg = page_size(), len = g.maplen - 2 * pg;
+  if (len) read_only(g.base + pg, len);
 }
 static void gfree(guarded g) { unmap_pages(g.base, g.maplen); }
 
@@ -112,8 +115,8 @@ static void dit_check(const char *what, size_t n) {
 #endif
 }
 
-static void check_encode(const uint8_t *in, size_t n) {
-  guarded src = galloc(n), dst = galloc(cur.enc_len(n));
+static void encode_once(const uint8_t *in, size_t n, int at_start) {
+  guarded src = galloc(n, at_start), dst = galloc(cur.enc_len(n), at_start);
   memcpy(src.p, in, n);
   seal_source(src);
   uint8_t *ref = malloc(VB64_ENCODED_LEN(n) + 1);
@@ -126,8 +129,8 @@ static void check_encode(const uint8_t *in, size_t n) {
   free(ref); gfree(src); gfree(dst);
 }
 
-static void check_decode(const uint8_t *in, size_t n) {
-  guarded src = galloc(n), dst = galloc(cur.dec_cap(n));
+static void decode_once(const uint8_t *in, size_t n, int at_start) {
+  guarded src = galloc(n, at_start), dst = galloc(cur.dec_cap(n), at_start);
   memcpy(src.p, in, n);
   seal_source(src);
   uint8_t *ref = malloc(n + 2);
@@ -138,6 +141,15 @@ static void check_decode(const uint8_t *in, size_t n) {
   CHECK(l == rl, "decode len n=%zu got %td want %td [%.*s]", n, l, rl, (int)(n < 80 ? n : 80), in);
   if (rl >= 0 && l == rl) CHECK(memcmp(dst.p, ref, (size_t)rl) == 0, "decode bytes n=%zu", n);
   free(ref); gfree(src); gfree(dst);
+}
+
+static void check_encode(const uint8_t *in, size_t n) {
+  encode_once(in, n, 0);
+  encode_once(in, n, 1);
+}
+static void check_decode(const uint8_t *in, size_t n) {
+  decode_once(in, n, 0);
+  decode_once(in, n, 1);
 }
 
 /* A uint32_t length used to yield a four-byte allocation on 64-bit hosts.
@@ -154,7 +166,7 @@ static void sizing(void) {
   CHECK(VB64_ENCODED_LEN(SIZE_MAX) == SIZE_MAX, "n + 2 overflow");
   size_t i = 3;
   CHECK(VB64_ENCODED_LEN(i++) == 4 && i == 4, "length evaluated more than once");
-  guarded src = galloc(0), dst = galloc(0);
+  guarded src = galloc(0, 0), dst = galloc(0, 0);
   CHECK(vb64_encode_checked(dst.p, 4, src.p, narrow) == SIZE_MAX, "short narrow dst");
   CHECK(vb64_encode_checked(dst.p, SIZE_MAX, src.p, VB64_MAX_INPUT + 1) == SIZE_MAX, "overflow");
   CHECK(vb64_encode(dst.p, src.p, SIZE_MAX) == SIZE_MAX, "unchecked API overflow");
@@ -226,79 +238,109 @@ static void suite(const codec *c) {
     }
   }
   /* Every char in every position of the final quad, of a full quad and of a
-     shorter final group. */
+     shorter final group. QUJDQQ and QUJDQQI are valid base64url, so that with
+     the last template only the char in question can be wrong. */
   for (int pos = 0; pos < 8; pos++)
     for (int c = 0; c < 256; c++) {
       uint8_t q[8]; memcpy(q, "QUJDQQ==", 8); q[pos] = (uint8_t)c; check_decode(q, 8);
-      memcpy(q, "QUJDQUJD", 8); q[pos] = (uint8_t)c;
-      for (size_t n = 5; n <= 8; n++) check_decode(q, n);
+      static const char *full[] = {"QUJDQUJD", "QUJDQQID"};
+      for (int i = 0; i < 2; i++) {
+        memcpy(q, full[i], 8); q[pos] = (uint8_t)c;
+        for (size_t n = 5; n <= 8; n++) check_decode(q, n);
+      }
     }
   free(buf); free(enc);
 }
 
+/* Each routine leaves the caller's registers alone. The printer names the
+   registers and appends the return, and neither is part of the proofs. Go around
+   the C dispatch, which may save the registers itself. On Windows x86-64 that is
+   the point: there the compiler has to save more than the routines do. */
+#define DECLARE(suffix) \
+  size_t vb64_encode_##suffix(uint8_t *, const uint8_t *, size_t); \
+  ptrdiff_t vb64_decode_##suffix(uint8_t *, const uint8_t *, size_t); \
+  size_t vb64url_encode_##suffix(uint8_t *, const uint8_t *, size_t); \
+  ptrdiff_t vb64url_decode_##suffix(uint8_t *, const uint8_t *, size_t);
+#define ROUTINES(suffix, needs) \
+  {"vb64_" #suffix, needs, 0, (void *)vb64_encode_##suffix, (void *)vb64_decode_##suffix}, \
+  {"vb64url_" #suffix, needs, 1, (void *)vb64url_encode_##suffix, (void *)vb64url_decode_##suffix}
 #if defined(_WIN32) && defined(__x86_64__)
-typedef struct { uint8_t xmm[10][16]; uint64_t rdi, rsi; } saved_regs;
-
-/* Load the registers that Windows callers expect preserved, call fn and
-   record them again. The 32 bytes are the home space Windows calls require. */
-static void call_with_regs(void *fn, uint8_t *dst, const uint8_t *src, size_t n,
-                           const saved_regs *before, saved_regs *after) {
-  register const saved_regs *in __asm__("r12") = before;
-  register saved_regs *out __asm__("r13") = after;
-  register void *target __asm__("r14") = fn;
-  register size_t len __asm__("r8") = n;
-  __asm__ volatile(
-    "movdqu 0(%[in]), %%xmm6\n\t"    "movdqu 16(%[in]), %%xmm7\n\t"
-    "movdqu 32(%[in]), %%xmm8\n\t"   "movdqu 48(%[in]), %%xmm9\n\t"
-    "movdqu 64(%[in]), %%xmm10\n\t"  "movdqu 80(%[in]), %%xmm11\n\t"
-    "movdqu 96(%[in]), %%xmm12\n\t"  "movdqu 112(%[in]), %%xmm13\n\t"
-    "movdqu 128(%[in]), %%xmm14\n\t" "movdqu 144(%[in]), %%xmm15\n\t"
-    "movq 160(%[in]), %%rdi\n\t"     "movq 168(%[in]), %%rsi\n\t"
-    "movq %%rsp, %%rbx\n\t"
-    "andq $-16, %%rsp\n\t"
-    "subq $32, %%rsp\n\t"
-    "callq *%[target]\n\t"
-    "movq %%rbx, %%rsp\n\t"
-    "movdqu %%xmm6, 0(%[out])\n\t"    "movdqu %%xmm7, 16(%[out])\n\t"
-    "movdqu %%xmm8, 32(%[out])\n\t"   "movdqu %%xmm9, 48(%[out])\n\t"
-    "movdqu %%xmm10, 64(%[out])\n\t"  "movdqu %%xmm11, 80(%[out])\n\t"
-    "movdqu %%xmm12, 96(%[out])\n\t"  "movdqu %%xmm13, 112(%[out])\n\t"
-    "movdqu %%xmm14, 128(%[out])\n\t" "movdqu %%xmm15, 144(%[out])\n\t"
-    "movq %%rdi, 160(%[out])\n\t"     "movq %%rsi, 168(%[out])"
-    : "+c"(dst), "+d"(src), "+r"(len)
-    : [in] "r"(in), [out] "r"(out), [target] "r"(target)
-    : "rax", "rbx", "rdi", "rsi", "r9", "r10", "r11", "cc", "memory",
-      "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "xmm8",
-      "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15");
-}
-
-static void windows_registers(void) {
-  uint8_t bytes[300], text[400], back[300]; /* 300 bytes need no padding. */
-  saved_regs before, after;
-  for (size_t i = 0; i < sizeof bytes; i++) bytes[i] = (uint8_t)rnd();
-  for (size_t i = 0; i < sizeof before; i++) ((uint8_t *)&before)[i] = (uint8_t)rnd();
-  const codec *codecs[] = {&std_codec, &url_codec};
-  for (int i = 0; i < 2; i++) {
-    memset(back, 0, sizeof back);
-    call_with_regs((void *)codecs[i]->enc, text, bytes, sizeof bytes, &before, &after);
-    CHECK(!memcmp(&before, &after, sizeof before), "%s encode changed a saved register", codecs[i]->name);
-    call_with_regs((void *)codecs[i]->dec, back, text, sizeof text, &before, &after);
-    CHECK(!memcmp(&before, &after, sizeof before), "%s decode changed a saved register", codecs[i]->name);
-    CHECK(!memcmp(bytes, back, sizeof bytes), "%s round trip with saved registers", codecs[i]->name);
-  }
-  printf("Windows saved registers preserved\n");
-}
+#elif defined(__aarch64__)
+DECLARE(neon_dit)
+#elif defined(__x86_64__)
+DECLARE(x64) DECLARE(ssse3) DECLARE(avx2)
+#elif defined(__i386__)
+DECLARE(i686) DECLARE(i686_ssse3)
+#elif defined(__arm__)
+DECLARE(armv7_neon)
 #endif
+
+static void saved_registers(void) {
+#if defined(__x86_64__) || defined(__i386__)
+  __builtin_cpu_init();
+#endif
+  const struct { const char *name; int usable, url; void *enc, *dec; } routines[] = {
+#if defined(_WIN32) && defined(__x86_64__)
+    {"base64", 1, 0, (void *)vb64_encode, (void *)vb64_decode},
+    {"base64url", 1, 1, (void *)vb64url_encode, (void *)vb64url_decode},
+#elif defined(__aarch64__)
+    ROUTINES(neon, 1), ROUTINES(neon_dit, strstr(vb64_impl(), "-dit") != NULL),
+#elif defined(__x86_64__)
+    ROUTINES(x64, 1), ROUTINES(ssse3, __builtin_cpu_supports("ssse3")),
+    ROUTINES(avx2, __builtin_cpu_supports("avx2")),
+#elif defined(__i386__)
+    ROUTINES(i686, 1), ROUTINES(i686_ssse3, __builtin_cpu_supports("ssse3")),
+#elif defined(__arm__)
+    ROUTINES(armv7_neon, 1),
+#endif
+  };
+  uint8_t bytes[302], text[404], back[303];
+  size_t before[SAVED_REGS], after[SAVED_REGS];
+  for (size_t i = 0; i < sizeof bytes; i++) bytes[i] = (uint8_t)rnd();
+  for (int i = 0; i < SAVED_REGS; i++) before[i] = (size_t)rnd();
+  int tested = 0;
+  for (size_t r = 0; r < sizeof routines / sizeof *routines; r++) {
+    if (!routines[r].usable) continue;
+    tested++;
+    for (size_t n = 0; n <= sizeof bytes; n++) {
+      size_t len = routines[r].url ? vb64url_encoded_len(n) : vb64_encoded_len(n);
+      memset(after, 0, sizeof after);
+      call_with_regs(routines[r].enc, text, bytes, n, before, after);
+      CHECK(!memcmp(before, after, sizeof before), "%s encode n=%zu changed a saved register", routines[r].name, n);
+      memset(after, 0, sizeof after);
+      call_with_regs(routines[r].dec, back, text, len, before, after);
+      CHECK(!memcmp(before, after, sizeof before), "%s decode n=%zu changed a saved register", routines[r].name, n);
+      CHECK(!memcmp(bytes, back, n), "%s n=%zu round trip with saved registers", routines[r].name, n);
+    }
+  }
+  printf("saved registers preserved by %d routine pairs\n", tested);
+}
+
+/* A dispatch mistake that picks a slower routine still gives right answers. */
+static void check_impl(void) {
+  const char *want = getenv("VB64_EXPECT_IMPL");
+  CHECK(!want || !strcmp(want, vb64_impl()), "expected %s", want);
+#if defined(__x86_64__) || defined(__i386__)
+  if (getenv("VB64_FORCE_SCALAR") || getenv("VB64_FORCE_SSSE3")) return;
+  __builtin_cpu_init();
+#if defined(__x86_64__)
+  if (__builtin_cpu_supports("avx2")) {
+    CHECK(strstr(vb64_impl(), "-avx2"), "AVX2 not used");
+    return;
+  }
+#endif
+  if (__builtin_cpu_supports("ssse3")) CHECK(strstr(vb64_impl(), "-ssse3"), "SSSE3 not used");
+#endif
+}
 
 static void suites(void) { suite(&std_codec); suite(&url_codec); }
 
 int main(void) {
   sizing();
   printf("implementation: %s\n", vb64_impl());
+  check_impl();
+  saved_registers();
   suites();
-#if defined(_WIN32) && defined(__x86_64__)
-  windows_registers();
-#endif
 #if defined(__aarch64__)
   if (strstr(vb64_impl(), "-dit")) {
     /* DIT off at entry, then DIT already on at entry: both must restore it. */

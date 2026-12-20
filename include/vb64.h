@@ -21,10 +21,11 @@ extern "C" {
 static inline size_t vb64_encoded_len(size_t n) {
   return n > VB64_MAX_INPUT ? SIZE_MAX : ((n + 2) / 3) * 4;
 }
-/* Preserve constant expressions for array bounds and evaluate variables once. */
+/* Preserve constant expressions for array bounds and evaluate variables once.
+   Adding 0 keeps GCC from warning that a narrow n is always in range. */
 #if defined(__GNUC__) || defined(__clang__)
 #define VB64_ENCODED_LEN(n) \
-  (__builtin_constant_p(n) ? ((size_t)(n) > VB64_MAX_INPUT ? SIZE_MAX : \
+  (__builtin_constant_p(n) ? ((size_t)(n) + (size_t)0 > VB64_MAX_INPUT ? SIZE_MAX : \
     (((size_t)(n) + 2) / 3) * 4) : vb64_encoded_len(n))
 #else
 #define VB64_ENCODED_LEN(n) vb64_encoded_len(n)
@@ -70,7 +71,9 @@ size_t vb64url_encode_checked(uint8_t *VB64_RESTRICT dst, size_t capacity,
 ptrdiff_t vb64url_decode(uint8_t *VB64_RESTRICT dst,
                          const uint8_t *VB64_RESTRICT src, size_t n);
 
-/* Name of the implementation that all of these dispatch to. */
+/* Name of the implementation that all of these dispatch to. The first call of
+   any function here chooses it. On x86 that reads the environment, so call this
+   first if another thread may change the environment later. */
 const char *vb64_impl(void);
 
 #ifdef __cplusplus
