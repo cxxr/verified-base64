@@ -19,15 +19,19 @@ func TestEncodedLenLimits(t *testing.T) {
 		t.Fatalf("largest input returned %d", got)
 	}
 	for _, n := range []int{-1, limit + 1, math.MaxInt - 1, math.MaxInt} {
-		func() {
-			defer func() {
-				if recover() == nil {
-					t.Errorf("EncodedLen(%d) did not panic", n)
-				}
-			}()
-			EncodedLen(n)
-		}()
+		mustPanic(t, "EncodedLen", func() { EncodedLen(n) })
+		mustPanic(t, "EncodedURLLen", func() { EncodedURLLen(n) })
 	}
+}
+
+func mustPanic(t *testing.T, what string, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil {
+			t.Errorf("%s did not panic", what)
+		}
+	}()
+	f()
 }
 
 func TestVectors(t *testing.T) {
@@ -157,14 +161,41 @@ func checkAgainst(t *testing.T, ref *base64.Encoding, src, got []byte, err error
 	}
 }
 
-func TestOverlapPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Fatal("no panic on overlapping buffers")
+// The C functions trust the caller about both buffers, so the wrappers check them.
+func TestBufferChecks(t *testing.T) {
+	decode := func(f func(dst, src []byte) (int, error)) func(dst, src []byte) {
+		return func(dst, src []byte) {
+			if _, err := f(dst, src); err != nil {
+				t.Error(err)
+			}
 		}
-	}()
-	buf := make([]byte, 16)
-	Encode(buf, buf[:6])
+	}
+	for _, c := range []struct {
+		name string
+		call func(dst, src []byte)
+		src  string
+		need int
+	}{
+		{"Encode", func(dst, src []byte) { Encode(dst, src) }, "foob", 8},
+		{"EncodeURL", func(dst, src []byte) { EncodeURL(dst, src) }, "foob", 6},
+		{"Decode", decode(Decode), "Zm9vYg==", 6},
+		{"DecodeURL", decode(DecodeURL), "Zm9vYg", 4},
+	} {
+		n := len(c.src)
+		// The source sits in the middle, with exactly enough room on both sides.
+		buf := make([]byte, c.need+n+c.need)
+		src := buf[c.need : c.need+n]
+		copy(src, c.src)
+		c.call(buf[:c.need], src)
+		c.call(buf[c.need+n:], src)
+		if string(src) != c.src {
+			t.Errorf("%s changed its source", c.name)
+		}
+		mustPanic(t, c.name+" with a short destination", func() { c.call(make([]byte, c.need-1), src) })
+		mustPanic(t, c.name+" with an end that overlaps", func() { c.call(buf[1:c.need+1], src) })
+		mustPanic(t, c.name+" with a start that overlaps", func() { c.call(buf[c.need+n-1:], src) })
+		mustPanic(t, c.name+" in place", func() { c.call(buf[c.need:], src) })
+	}
 }
 
 func TestImpl(t *testing.T) { t.Log(Impl()) }

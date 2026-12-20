@@ -31,7 +31,8 @@ matters.
   release.
 - Linux with glibc, macOS or Windows, on x86-64 or ARM64. The jar holds a
   native library for each. It is copied to a new temporary directory and loaded
-  from there. Set `-Dcom.plaid.vb64.library=/path/to/library` to load your own
+  from there. Linux and macOS delete the copy at once. Windows may leave it
+  behind. Set `-Dcom.plaid.vb64.library=/path/to/library` to load your own
   build instead.
 
 ## What is proven

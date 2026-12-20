@@ -33,8 +33,10 @@ final class Native {
     long call(MemorySegment dst, MemorySegment src, long length) {
       try {
         return (long) handle.invokeExact(dst, src, length);
+      } catch (RuntimeException | Error e) {
+        throw e; // Such as a full stack before the call.
       } catch (Throwable e) {
-        throw new AssertionError("native calls do not throw", e);
+        throw new AssertionError("native calls throw no checked exceptions", e);
       }
     }
   }
@@ -45,8 +47,10 @@ final class Native {
             LIBRARY.find("vb64_impl").orElseThrow(), FunctionDescriptor.of(ValueLayout.ADDRESS));
     try {
       return ((MemorySegment) handle.invokeExact()).reinterpret(64).getString(0);
+    } catch (RuntimeException | Error e) {
+      throw e;
     } catch (Throwable e) {
-      throw new AssertionError("native calls do not throw", e);
+      throw new AssertionError("native calls throw no checked exceptions", e);
     }
   }
 
@@ -68,12 +72,15 @@ final class Native {
 
   private static SymbolLookup load() {
     String override = System.getProperty(LIBRARY_PROPERTY);
-    Path library = override != null ? Path.of(override).toAbsolutePath() : extract();
+    return override != null ? open(Path.of(override).toAbsolutePath()) : extract();
+  }
+
+  private static SymbolLookup open(Path library) {
     return SymbolLookup.libraryLookup(library, Arena.global());
   }
 
   /** A library can only be loaded from a file, so copy it out of the jar. */
-  private static Path extract() {
+  private static SymbolLookup extract() {
     String os = os();
     String file =
         switch (os) {
@@ -89,10 +96,21 @@ final class Native {
       // Only this user can write to a new temporary directory.
       Path directory = Files.createTempDirectory("vb64");
       Path library = directory.resolve(file);
-      directory.toFile().deleteOnExit();
-      library.toFile().deleteOnExit();
-      Files.copy(in, library);
-      return library;
+      try {
+        Files.copy(in, library);
+        return open(library);
+      } finally {
+        if (os.equals("windows")) {
+          // Windows does not delete the file of a loaded library.
+          directory.toFile().deleteOnExit();
+          library.toFile().deleteOnExit();
+        } else {
+          // The mapping outlives the file. Leaving the file behind would fill the disk
+          // with copies from processes that were killed.
+          Files.deleteIfExists(library);
+          Files.deleteIfExists(directory);
+        }
+      }
     } catch (IOException e) {
       throw new ExceptionInInitializerError(e);
     }
