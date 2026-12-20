@@ -178,7 +178,7 @@ theorem last_finish {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre t
           generalize BitVec.ofNat 32 (j / 4 * 3) = a
           generalize np3 (dchr s 3) = p; generalize np23 (dchr s 2) (dchr s 3) = q
           generalize s₀.r edi = d
-          bv_decide
+          grind
 
 theorem errmask0 (x : BitVec 32) : ((0 - x) ||| x).sshiftRight 31 = if x = 0 then 0 else BitVec.allOnes 32 := by
   by_cases h : x = 0

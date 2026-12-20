@@ -22,7 +22,7 @@ def okI : Instr → Bool
   | .movz _ _ => true
   | .addi d n _ | .subi d n _ | .lsli d n _ | .lsri d n _ | .asri d n _ | .andm d n _ =>
       !isPub d || isPub n
-  | .add d n m | .sub d n m | .and d n m | .orr d n m | .eor d n m | .bic d n m | .orn d n m =>
+  | .add d n m | .sub d n m | .and d n m | .orr d n m | .bic d n m | .orn d n m =>
       !isPub d || (isPub n && isPub m)
   | .ldrb d n _ => isPub n && !isPub d
   | .strb _ n _ | .strh _ n _ | .strw _ n _ => isPub n
@@ -68,7 +68,7 @@ theorem okI_sound : ∀ i, okI i = true → ∀ s₁ s₂, pubOf s₁ = pubOf s�
   have hx : ∀ r, isPub r = true → s₁.x r = s₂.x r := fun _ hr => pub_eq h hr
   cases i <;> simp only [okI, Bool.or_eq_true, Bool.not_eq_true', Bool.and_eq_true] at hi
   case movz => exact ⟨rfl, pubOf_setX h _ (fun _ => rfl)⟩
-  case addi | subi | lsli | lsri | asri | andm | add | sub | and | orr | eor | bic | orn =>
+  case addi | subi | lsli | lsri | asri | andm | add | sub | and | orr | bic | orn =>
     refine ⟨rfl, pubOf_setX h _ (fun hd => ?_)⟩
     rcases hi with hi | hi
     · simp_all
@@ -141,7 +141,7 @@ def preserved (s : State) : (Fin 13 → BitVec 64) × (Fin 8 → V) :=
 
 def writesX : Instr → Option Reg
   | .movz d _ | .addi d _ _ | .subi d _ _ | .add d _ _ | .sub d _ _ | .and d _ _ | .orr d _ _
-  | .eor d _ _ | .bic d _ _ | .orn d _ _ | .lsli d _ _ | .lsri d _ _ | .asri d _ _ | .andm d _ _
+  | .bic d _ _ | .orn d _ _ | .lsli d _ _ | .lsri d _ _ | .asri d _ _ | .andm d _ _
   | .ldrb d _ _ | .umov d _ | .umovw d _ | .mrsDit d => some d
   | .ld3 _ n | .ld4 _ n | .st3 _ n | .st4 _ n => some n
   | _ => none

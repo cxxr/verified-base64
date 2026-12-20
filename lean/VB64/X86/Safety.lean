@@ -214,4 +214,38 @@ theorem decodeRawScalar_abi {s s' t} (e : isa.Exec decodeRawScalar s s' t) : pre
 
 end
 
+/-! ## Leaving the AVX state
+
+A nonzero high half on return makes the caller's SSE code slow. -/
+
+def HighZero (s : State) : Prop := ∀ i j, s.y i j = 0
+
+/-- Whether every high half is zero after `i`, given whether it was before. -/
+def clears (i : Instr) (before : Bool) : Bool :=
+  match i with
+  | .vzeroupper => true
+  | .v256 .. | .vconst .. | .vinsert .. => false
+  | _ => before
+
+theorem clears_sound (i : Instr) (b : Bool) (s : State) (h : b = true → HighZero s)
+    (hc : clears i b = true) : HighZero (step i s) := by
+  intro r j
+  cases i <;> simp only [clears, Bool.false_eq_true] at hc <;> simp only [step] <;>
+    first | rfl | exact h hc r j | (split <;> first | rfl | exact h hc r j)
+
+section
+set_option maxRecDepth 100000
+variable [Alphabet]
+
+theorem encodeAvx2_high {s s' t} (e : isa.Exec encodeAvx2 s s' t) (h : HighZero s) : HighZero s' :=
+  isa.exec_flow clears_sound e true (fun _ => h) (by decide_alphabet)
+theorem encodeRawAvx2_high {s s' t} (e : isa.Exec encodeRawAvx2 s s' t) (h : HighZero s) : HighZero s' :=
+  isa.exec_flow clears_sound e true (fun _ => h) (by decide_alphabet)
+theorem decodeAvx2_high {s s' t} (e : isa.Exec decodeAvx2 s s' t) (h : HighZero s) : HighZero s' :=
+  isa.exec_flow clears_sound e true (fun _ => h) (by decide_alphabet)
+theorem decodeRawAvx2_high {s s' t} (e : isa.Exec decodeRawAvx2 s s' t) (h : HighZero s) : HighZero s' :=
+  isa.exec_flow clears_sound e true (fun _ => h) (by decide_alphabet)
+
+end
+
 end VB64.X86

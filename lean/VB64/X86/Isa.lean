@@ -62,7 +62,6 @@ inductive Instr where
   | por (d s : X)
   | pxor (d s : X)
   | paddb (d s : X)
-  | psubb (d s : X)
   | psubusb (d s : X)
   | pcmpeqb (d s : X)
   | pcmpgtb (d s : X)
@@ -223,7 +222,6 @@ def step : Instr → State → State
   | .por d s', s => s.setX d (lane (· ||| ·) (s.x d) (s.x s'))
   | .pxor d s', s => s.setX d (lane (· ^^^ ·) (s.x d) (s.x s'))
   | .paddb d s', s => s.setX d (lane (· + ·) (s.x d) (s.x s'))
-  | .psubb d s', s => s.setX d (lane (· - ·) (s.x d) (s.x s'))
   | .psubusb d s', s => s.setX d (lane (fun a b => if b ≤ a then a - b else 0) (s.x d) (s.x s'))
   | .pcmpeqb d s', s => s.setX d (lane (fun a b => if a = b then 0xFF else 0) (s.x d) (s.x s'))
   | .pcmpgtb d s', s => s.setX d (lane (fun a b => if b.slt a then 0xFF else 0) (s.x d) (s.x s'))
@@ -324,7 +322,6 @@ def printInstr (lbl : String) : Instr → List String × List String
   | .por d s => ([s!"por {xm d}, {xm s}"], [])
   | .pxor d s => ([s!"pxor {xm d}, {xm s}"], [])
   | .paddb d s => ([s!"paddb {xm d}, {xm s}"], [])
-  | .psubb d s => ([s!"psubb {xm d}, {xm s}"], [])
   | .psubusb d s => ([s!"psubusb {xm d}, {xm s}"], [])
   | .pcmpeqb d s => ([s!"pcmpeqb {xm d}, {xm s}"], [])
   | .pcmpgtb d s => ([s!"pcmpgtb {xm d}, {xm s}"], [])
@@ -369,7 +366,7 @@ structure PState where
   data : List String := []
 
 def fresh (pfx : String) : StateM PState String := do
-  let s ← get; set { s with n := s.n + 1 }; pure s!"L{pfx}_{s.n}"
+  let s ← get; set { s with n := s.n + 1 }; pure s!"LOCAL({pfx}_{s.n})"
 
 def emit (ls : List String) : StateM PState Unit :=
   modify fun s => { s with text := s.text ++ ls }
@@ -389,11 +386,14 @@ def printProg (pfx : String) : P → StateM PState Unit
       emit [s!"jmp {ltest}", ".p2align 4", s!"{lbody}:"]; printProg pfx b
       emit [s!"{ltest}:"]; emit (branchIf c lbody)
 
+/-- `endbr64` marks the entry as a branch target for systems that enforce IBT. Other
+    CPUs treat it as a no-op. -/
 def printFunction (name : String) (p : P) : String :=
   let (_, st) := (printProg name p).run {}
   let indent (l : String) := if l.endsWith ":" || l.startsWith "." then l else "    " ++ l
   "\n".intercalate (
-    [ ".text", ".p2align 4", s!".globl SYM({name})", s!"SYM({name}):" ] ++
-    st.text.map indent ++ ["    ret"] ++ st.data ++ [""])
+    [ ".text", ".p2align 4", s!".globl SYM({name})", s!"HIDDEN(SYM({name}))", s!"TYPE(SYM({name}))",
+      s!"SYM({name}):", "    endbr64" ] ++
+    st.text.map indent ++ ["    ret"] ++ st.data ++ [s!"SIZE(SYM({name}))", ""])
 
 end VB64.X86

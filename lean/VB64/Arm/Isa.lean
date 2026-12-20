@@ -28,7 +28,6 @@ inductive Instr where
   | sub (d n m : Reg)
   | and (d n m : Reg)
   | orr (d n m : Reg)
-  | eor (d n m : Reg)
   | bic (d n m : Reg)
   | orn (d n m : Reg)
   | lsli (d n : Reg) (sh : Nat)
@@ -62,9 +61,10 @@ inductive Instr where
   | strq (t n : Reg)
   /-- Per-lane shift by a signed byte: left if non-negative, else right. -/
   | ushl (d n m : Reg)
-  /-- `fmov s{d}, w{n}`: low 32 bits into lanes 0..3, other lanes zeroed. -/
+  /-- `movi v{d}.16b, #0` then `ins v{d}.s[0], w{n}`: low 32 bits into lanes 0..3,
+      other lanes zeroed. `fmov` does the same but PSTATE.DIT does not cover it. -/
   | insw (d n : Reg)
-  /-- `fmov w{d}, s{n}`: lanes 0..3 into the low 32 bits, zero-extended. -/
+  /-- `umov w{d}, v{n}.s[0]`: lanes 0..3 into the low 32 bits, zero-extended. -/
   | umovw (d n : Reg)
   /-- `mrs x{d}, DIT`: bit 24 holds PSTATE.DIT, all other bits read as zero. -/
   | mrsDit (d : Reg)
@@ -125,7 +125,6 @@ def step : Instr → State → State
   | .sub d n m, s => s.setX d (s.x n - s.x m)
   | .and d n m, s => s.setX d (s.x n &&& s.x m)
   | .orr d n m, s => s.setX d (s.x n ||| s.x m)
-  | .eor d n m, s => s.setX d (s.x n ^^^ s.x m)
   | .bic d n m, s => s.setX d (s.x n &&& ~~~(s.x m))
   | .orn d n m, s => s.setX d (s.x n ||| ~~~(s.x m))
   | .lsli d n sh, s => s.setX d (s.x n <<< sh)
@@ -205,7 +204,6 @@ def printInstr (lbl : String) : Instr → List String × List String
   | .sub d n m => ([s!"sub {xr d}, {xr n}, {xr m}"], [])
   | .and d n m => ([s!"and {xr d}, {xr n}, {xr m}"], [])
   | .orr d n m => ([s!"orr {xr d}, {xr n}, {xr m}"], [])
-  | .eor d n m => ([s!"eor {xr d}, {xr n}, {xr m}"], [])
   | .bic d n m => ([s!"bic {xr d}, {xr n}, {xr m}"], [])
   | .orn d n m => ([s!"orn {xr d}, {xr n}, {xr m}"], [])
   | .lsli d n sh => ([s!"lsl {xr d}, {xr n}, #{sh}"], [])
@@ -237,8 +235,8 @@ def printInstr (lbl : String) : Instr → List String × List String
   | .ldrq t n => ([s!"ldr q{t.val}, [{xr n}]"], [])
   | .strq t n => ([s!"str q{t.val}, [{xr n}]"], [])
   | .ushl d n m => ([s!"ushl {vb d}, {vb n}, {vb m}"], [])
-  | .insw d n => ([s!"fmov s{d.val}, {wr n}"], [])
-  | .umovw d n => ([s!"fmov {wr d}, s{n.val}"], [])
+  | .insw d n => ([s!"movi {vb d}, #0", s!"ins v{d.val}.s[0], {wr n}"], [])
+  | .umovw d n => ([s!"umov {wr d}, v{n.val}.s[0]"], [])
   | .mrsDit d => ([s!"mrs {xr d}, S3_3_C4_C2_5"], [])
   -- The portable speculation barrier works even when FEAT_SB is absent.
   | .ditSet true => ([".inst 0xd503415f // msr DIT, #1", "dsb nsh", "isb"], [])
@@ -263,7 +261,7 @@ structure PState where
   data : List String := []
 
 def fresh (pfx : String) : StateM PState String := do
-  let s ← get; set { s with n := s.n + 1 }; pure s!"L{pfx}_{s.n}"
+  let s ← get; set { s with n := s.n + 1 }; pure s!"LOCAL({pfx}_{s.n})"
 
 def emit (ls : List String) : StateM PState Unit :=
   modify fun s => { s with text := s.text ++ ls }
@@ -283,11 +281,14 @@ def printProg (pfx : String) : P → StateM PState Unit
       emit [s!"b {ltest}", ".p2align 4", s!"{lbody}:"]; printProg pfx b
       emit [s!"{ltest}:"]; emit (branchIf c lbody)
 
+/-- `bti c` marks the entry as a branch target for systems that enforce BTI. It is
+    a hint, so older CPUs ignore it. -/
 def printFunction (name : String) (p : P) : String :=
   let (_, st) := (printProg name p).run {}
   let indent (l : String) := if l.endsWith ":" || l.startsWith "." then l else "    " ++ l
   "\n".intercalate (
-    [ ".text", ".p2align 4", s!".globl SYM({name})", s!"SYM({name}):" ] ++
-    st.text.map indent ++ ["    ret"] ++ st.data ++ [""])
+    [ ".text", ".p2align 4", s!".globl SYM({name})", s!"HIDDEN(SYM({name}))", s!"TYPE(SYM({name}))",
+      s!"SYM({name}):", "    hint #34 // bti c" ] ++
+    st.text.map indent ++ ["    ret"] ++ st.data ++ [s!"SIZE(SYM({name}))", ""])
 
 end VB64.Arm

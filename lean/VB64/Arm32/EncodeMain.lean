@@ -88,7 +88,7 @@ theorem enc_setup (s₀ : State) : EncInv s₀ 0 (isa.runBlock encSetup s₀) :=
 /-- Functional correctness of the encoders: they terminate, return the
     encoded length in r0, and memory afterwards is the initial memory with
     exactly the spec's encoding written at dst. -/
-theorem encodeWithArmv7_correct (pad : Bool) (s₀ : State) (hp : EncPre pad s₀) :
+theorem encodeWith_correct (pad : Bool) (s₀ : State) (hp : EncPre pad s₀) :
     isa.Terminates (encodeWith pad) s₀ (fun s' =>
       s'.r 0 = BitVec.ofNat 32 (encCap pad (s₀.r 2).toNat) ∧
       s'.mem = s₀.mem.write (s₀.r 0) (enc pad (s₀.mem.read (s₀.r 1) (s₀.r 2).toNat))) := by
@@ -158,17 +158,17 @@ theorem encodeWithArmv7_correct (pad : Bool) (s₀ : State) (hp : EncPre pad s�
     apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_sub, BitVec.toNat_add]; omega
 
 /-- `vb64_encode_armv7_neon`, with the standard alphabet. -/
-theorem encodeArmv7_correct (s₀ : State) (hp : EncPre true s₀) :
+theorem encode_correct (s₀ : State) (hp : EncPre true s₀) :
     isa.Terminates encode s₀ (fun s' =>
       s'.r 0 = BitVec.ofNat 32 (encCap true (s₀.r 2).toNat) ∧
       s'.mem = s₀.mem.write (s₀.r 0) (VB64.encode (s₀.mem.read (s₀.r 1) (s₀.r 2).toNat))) :=
-  encodeWithArmv7_correct true s₀ hp
+  encodeWith_correct true s₀ hp
 
 /-- `vb64url_encode_armv7_neon`, with the URL-safe alphabet. -/
-theorem encodeRawArmv7_correct (s₀ : State) (hp : EncPre false s₀) :
+theorem encodeRaw_correct (s₀ : State) (hp : EncPre false s₀) :
     isa.Terminates encodeRaw s₀ (fun s' =>
       s'.r 0 = BitVec.ofNat 32 (encCap false (s₀.r 2).toNat) ∧
       s'.mem = s₀.mem.write (s₀.r 0) (VB64.encodeRaw (s₀.mem.read (s₀.r 1) (s₀.r 2).toNat))) :=
-  encodeWithArmv7_correct false s₀ hp
+  encodeWith_correct false s₀ hp
 
 end VB64.Arm32

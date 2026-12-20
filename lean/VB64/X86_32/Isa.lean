@@ -268,7 +268,7 @@ structure PState where
   text : List String := []
 
 def fresh (pfx : String) : StateM PState String := do
-  let s ← get; set { s with n := s.n + 1 }; pure s!"L{pfx}_{s.n}"
+  let s ← get; set { s with n := s.n + 1 }; pure s!"LOCAL({pfx}_{s.n})"
 
 def emit (ls : List String) : StateM PState Unit :=
   modify fun s => { s with text := s.text ++ ls }
@@ -285,11 +285,14 @@ def printProg (pfx : String) : P → StateM PState Unit
       emit [s!"jmp {ltest}", ".p2align 4", s!"{lbody}:"]; printProg pfx b
       emit [s!"{ltest}:"]; emit (branchIf c lbody)
 
+/-- `endbr32` marks the entry as a branch target for systems that enforce IBT. Other
+    CPUs treat it as a no-op. -/
 def printFunction (name : String) (p : P) : String :=
   let (_, st) := (printProg name p).run {}
   let indent (l : String) := if l.endsWith ":" || l.startsWith "." then l else "    " ++ l
   "\n".intercalate (
-    [ ".text", ".p2align 4", s!".globl SYM({name})", s!"SYM({name}):" ] ++
-    st.text.map indent ++ ["    ret", ""])
+    [ ".text", ".p2align 4", s!".globl SYM({name})", s!"HIDDEN(SYM({name}))", s!"TYPE(SYM({name}))",
+      s!"SYM({name}):", "    endbr32" ] ++
+    st.text.map indent ++ ["    ret", s!"SIZE(SYM({name}))", ""])
 
 end VB64.X86_32

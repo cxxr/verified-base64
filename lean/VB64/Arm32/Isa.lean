@@ -247,7 +247,7 @@ structure PState where
   data : List String := []
 
 def fresh (pfx : String) : StateM PState String := do
-  let s ← get; set { s with n := s.n + 1 }; pure s!".L{pfx}_{s.n}"
+  let s ← get; set { s with n := s.n + 1 }; pure s!"LOCAL({pfx}_{s.n})"
 
 def emit (ls : List String) : StateM PState Unit :=
   modify fun s => { s with text := s.text ++ ls }
@@ -271,7 +271,8 @@ def printFunction (name : String) (p : P) : String :=
   let (_, st) := (printProg name p).run {}
   let indent (l : String) := if l.endsWith ":" || l.startsWith "." then l else "    " ++ l
   "\n".intercalate (
-    [ ".text", ".p2align 4", s!".globl SYM({name})", s!".type SYM({name}), %function", s!"SYM({name}):" ] ++
-    st.text.map indent ++ ["    bx lr"] ++ st.data ++ [s!".size SYM({name}), .-SYM({name})", ""])
+    [ ".text", ".p2align 4", s!".globl SYM({name})", s!"HIDDEN(SYM({name}))", s!"TYPE(SYM({name}))",
+      s!"SYM({name}):" ] ++
+    st.text.map indent ++ ["    bx lr"] ++ st.data ++ [s!"SIZE(SYM({name}))", ""])
 
 end VB64.Arm32

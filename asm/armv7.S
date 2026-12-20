@@ -3,10 +3,24 @@
 #if defined(__AARCH64EB__) || defined(__ARMEB__)
 #error vb64 requires little-endian Arm
 #endif
-#ifdef __APPLE__
+#if defined(__APPLE__)
 #define SYM(x) _##x
+#define LOCAL(x) L##x
+#define HIDDEN(x) .private_extern x
+#define TYPE(x)
+#define SIZE(x)
+#elif defined(__ELF__)
+#define SYM(x) x
+#define LOCAL(x) .L##x
+#define HIDDEN(x) .hidden x
+#define TYPE(x) .type x, %function
+#define SIZE(x) .size x, .-x
 #else
 #define SYM(x) x
+#define LOCAL(x) .L##x
+#define HIDDEN(x)
+#define TYPE(x)
+#define SIZE(x)
 #endif
 .syntax unified
 .arm
@@ -14,22 +28,23 @@
 .text
 .p2align 4
 .globl SYM(vb64_encode_armv7_neon)
-.type SYM(vb64_encode_armv7_neon), %function
+HIDDEN(SYM(vb64_encode_armv7_neon))
+TYPE(SYM(vb64_encode_armv7_neon))
 SYM(vb64_encode_armv7_neon):
     add r3, r0, #0
-    vldr d16, .Lvb64_encode_armv7_neon_1+0
-    vldr d17, .Lvb64_encode_armv7_neon_1+8
-    vldr d18, .Lvb64_encode_armv7_neon_1+16
-    vldr d19, .Lvb64_encode_armv7_neon_1+24
-    vldr d20, .Lvb64_encode_armv7_neon_1+32
-    vldr d21, .Lvb64_encode_armv7_neon_1+40
-    vldr d22, .Lvb64_encode_armv7_neon_1+48
-    vldr d23, .Lvb64_encode_armv7_neon_1+56
+    vldr d16, LOCAL(vb64_encode_armv7_neon_1)+0
+    vldr d17, LOCAL(vb64_encode_armv7_neon_1)+8
+    vldr d18, LOCAL(vb64_encode_armv7_neon_1)+16
+    vldr d19, LOCAL(vb64_encode_armv7_neon_1)+24
+    vldr d20, LOCAL(vb64_encode_armv7_neon_1)+32
+    vldr d21, LOCAL(vb64_encode_armv7_neon_1)+40
+    vldr d22, LOCAL(vb64_encode_armv7_neon_1)+48
+    vldr d23, LOCAL(vb64_encode_armv7_neon_1)+56
     vmov.i8 d7, #63
     vmov.i8 d28, #32
-    b .Lvb64_encode_armv7_neon_5
+    b LOCAL(vb64_encode_armv7_neon_5)
 .p2align 4
-.Lvb64_encode_armv7_neon_4:
+LOCAL(vb64_encode_armv7_neon_4):
     vld3.8 {d0, d1, d2}, [r1]!
     vshr.u8 d3, d0, #2
     vshl.i8 d4, d0, #4
@@ -55,12 +70,12 @@ SYM(vb64_encode_armv7_neon):
     vtbx.8 d27, {d20, d21, d22, d23}, d29
     vst4.8 {d24, d25, d26, d27}, [r0]!
     sub r2, r2, #24
-.Lvb64_encode_armv7_neon_5:
+LOCAL(vb64_encode_armv7_neon_5):
     cmp r2, #24
-    bhs .Lvb64_encode_armv7_neon_4
-    b .Lvb64_encode_armv7_neon_32
+    bhs LOCAL(vb64_encode_armv7_neon_4)
+    b LOCAL(vb64_encode_armv7_neon_32)
 .p2align 4
-.Lvb64_encode_armv7_neon_31:
+LOCAL(vb64_encode_armv7_neon_31):
     vld3.8 {d0[0], d1[0], d2[0]}, [r1]!
     vshr.u8 d3, d0, #2
     vshl.i8 d4, d0, #4
@@ -86,11 +101,11 @@ SYM(vb64_encode_armv7_neon):
     vtbx.8 d27, {d20, d21, d22, d23}, d29
     vst4.8 {d24[0], d25[0], d26[0], d27[0]}, [r0]!
     sub r2, r2, #3
-.Lvb64_encode_armv7_neon_32:
+LOCAL(vb64_encode_armv7_neon_32):
     cmp r2, #3
-    bhs .Lvb64_encode_armv7_neon_31
+    bhs LOCAL(vb64_encode_armv7_neon_31)
     cmp r2, #1
-    bne .Lvb64_encode_armv7_neon_58
+    bne LOCAL(vb64_encode_armv7_neon_58)
     vmov.i8 d1, #0
     vmov.i8 d2, #0
     vld1.8 {d0[0]}, [r1]!
@@ -119,10 +134,10 @@ SYM(vb64_encode_armv7_neon):
     vmov.i8 d26, #61
     vmov.i8 d27, #61
     vst4.8 {d24[0], d25[0], d26[0], d27[0]}, [r0]!
-    b .Lvb64_encode_armv7_neon_59
-.Lvb64_encode_armv7_neon_58:
+    b LOCAL(vb64_encode_armv7_neon_59)
+LOCAL(vb64_encode_armv7_neon_58):
     cmp r2, #2
-    bne .Lvb64_encode_armv7_neon_88
+    bne LOCAL(vb64_encode_armv7_neon_88)
     vmov.i8 d2, #0
     vld2.8 {d0[0], d1[0]}, [r1]!
     vshr.u8 d3, d0, #2
@@ -149,14 +164,14 @@ SYM(vb64_encode_armv7_neon):
     vtbx.8 d27, {d20, d21, d22, d23}, d29
     vmov.i8 d27, #61
     vst4.8 {d24[0], d25[0], d26[0], d27[0]}, [r0]!
-    b .Lvb64_encode_armv7_neon_89
-.Lvb64_encode_armv7_neon_88:
-.Lvb64_encode_armv7_neon_89:
-.Lvb64_encode_armv7_neon_59:
+    b LOCAL(vb64_encode_armv7_neon_89)
+LOCAL(vb64_encode_armv7_neon_88):
+LOCAL(vb64_encode_armv7_neon_89):
+LOCAL(vb64_encode_armv7_neon_59):
     sub r0, r0, r3
     bx lr
 .p2align 3
-.Lvb64_encode_armv7_neon_1:
+LOCAL(vb64_encode_armv7_neon_1):
 .byte 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48
 .byte 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x50
 .byte 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58
@@ -165,40 +180,41 @@ SYM(vb64_encode_armv7_neon):
 .byte 0x6f, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76
 .byte 0x77, 0x78, 0x79, 0x7a, 0x30, 0x31, 0x32, 0x33
 .byte 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x2b, 0x2f
-.size SYM(vb64_encode_armv7_neon), .-SYM(vb64_encode_armv7_neon)
+SIZE(SYM(vb64_encode_armv7_neon))
 
 .text
 .p2align 4
 .globl SYM(vb64_decode_armv7_neon)
-.type SYM(vb64_decode_armv7_neon), %function
+HIDDEN(SYM(vb64_decode_armv7_neon))
+TYPE(SYM(vb64_decode_armv7_neon))
 SYM(vb64_decode_armv7_neon):
     add r3, r0, #0
     vmov.i8 d30, #0
     vmov.i8 d16, #0
     vmov.i8 d17, #0
     tst r2, #3
-    bne .Lvb64_decode_armv7_neon_4
+    bne LOCAL(vb64_decode_armv7_neon_4)
     cmp r2, #0
-    bne .Lvb64_decode_armv7_neon_6
-    b .Lvb64_decode_armv7_neon_7
-.Lvb64_decode_armv7_neon_6:
-    vldr d16, .Lvb64_decode_armv7_neon_8+0
-    vldr d17, .Lvb64_decode_armv7_neon_8+8
-    vldr d18, .Lvb64_decode_armv7_neon_8+16
-    vldr d19, .Lvb64_decode_armv7_neon_8+24
-    vldr d20, .Lvb64_decode_armv7_neon_8+32
-    vldr d21, .Lvb64_decode_armv7_neon_8+40
-    vldr d22, .Lvb64_decode_armv7_neon_8+48
-    vldr d23, .Lvb64_decode_armv7_neon_8+56
-    vldr d24, .Lvb64_decode_armv7_neon_8+64
-    vldr d25, .Lvb64_decode_armv7_neon_8+72
-    vldr d26, .Lvb64_decode_armv7_neon_8+80
-    vldr d27, .Lvb64_decode_armv7_neon_8+88
+    bne LOCAL(vb64_decode_armv7_neon_6)
+    b LOCAL(vb64_decode_armv7_neon_7)
+LOCAL(vb64_decode_armv7_neon_6):
+    vldr d16, LOCAL(vb64_decode_armv7_neon_8)+0
+    vldr d17, LOCAL(vb64_decode_armv7_neon_8)+8
+    vldr d18, LOCAL(vb64_decode_armv7_neon_8)+16
+    vldr d19, LOCAL(vb64_decode_armv7_neon_8)+24
+    vldr d20, LOCAL(vb64_decode_armv7_neon_8)+32
+    vldr d21, LOCAL(vb64_decode_armv7_neon_8)+40
+    vldr d22, LOCAL(vb64_decode_armv7_neon_8)+48
+    vldr d23, LOCAL(vb64_decode_armv7_neon_8)+56
+    vldr d24, LOCAL(vb64_decode_armv7_neon_8)+64
+    vldr d25, LOCAL(vb64_decode_armv7_neon_8)+72
+    vldr d26, LOCAL(vb64_decode_armv7_neon_8)+80
+    vldr d27, LOCAL(vb64_decode_armv7_neon_8)+88
     vmov.i8 d28, #43
     vmov.i8 d29, #32
-    b .Lvb64_decode_armv7_neon_12
+    b LOCAL(vb64_decode_armv7_neon_12)
 .p2align 4
-.Lvb64_decode_armv7_neon_11:
+LOCAL(vb64_decode_armv7_neon_11):
     vld4.8 {d0, d1, d2, d3}, [r1]!
     vsub.i8 d31, d0, d28
     vmov.i8 d4, #255
@@ -242,16 +258,16 @@ SYM(vb64_decode_armv7_neon):
     vorr d6, d6, d7
     vst3.8 {d4, d5, d6}, [r0]!
     sub r2, r2, #32
-.Lvb64_decode_armv7_neon_12:
+LOCAL(vb64_decode_armv7_neon_12):
     cmp r2, #36
-    bhs .Lvb64_decode_armv7_neon_11
+    bhs LOCAL(vb64_decode_armv7_neon_11)
     vmov.i8 d0, #65
     vmov.i8 d1, #65
     vmov.i8 d2, #65
     vmov.i8 d3, #65
-    b .Lvb64_decode_armv7_neon_61
+    b LOCAL(vb64_decode_armv7_neon_61)
 .p2align 4
-.Lvb64_decode_armv7_neon_60:
+LOCAL(vb64_decode_armv7_neon_60):
     vld4.8 {d0[0], d1[0], d2[0], d3[0]}, [r1]!
     vsub.i8 d31, d0, d28
     vmov.i8 d4, #255
@@ -295,9 +311,9 @@ SYM(vb64_decode_armv7_neon):
     vorr d6, d6, d7
     vst3.8 {d4[0], d5[0], d6[0]}, [r0]!
     sub r2, r2, #4
-.Lvb64_decode_armv7_neon_61:
+LOCAL(vb64_decode_armv7_neon_61):
     cmp r2, #8
-    bhs .Lvb64_decode_armv7_neon_60
+    bhs LOCAL(vb64_decode_armv7_neon_60)
     vld4.8 {d0[0], d1[0], d2[0], d3[0]}, [r1]!
     vsub.i8 d31, d0, d28
     vmov.i8 d4, #255
@@ -354,11 +370,11 @@ SYM(vb64_decode_armv7_neon):
     vshl.i8 d6, d6, #6
     vorr d6, d6, d7
     vst3.8 {d4[0], d5[0], d6[0]}, [r0]!
-.Lvb64_decode_armv7_neon_7:
-    b .Lvb64_decode_armv7_neon_5
-.Lvb64_decode_armv7_neon_4:
+LOCAL(vb64_decode_armv7_neon_7):
+    b LOCAL(vb64_decode_armv7_neon_5)
+LOCAL(vb64_decode_armv7_neon_4):
     vmov.i8 d30, #255
-.Lvb64_decode_armv7_neon_5:
+LOCAL(vb64_decode_armv7_neon_5):
     vshr.u8 d31, d30, #7
     vmov r1, r12, d31
     orr r12, r12, r1
@@ -373,7 +389,7 @@ SYM(vb64_decode_armv7_neon):
     orr r0, r0, r1
     bx lr
 .p2align 3
-.Lvb64_decode_armv7_neon_8:
+LOCAL(vb64_decode_armv7_neon_8):
 .byte 0x3e, 0xff, 0xff, 0xff, 0x3f, 0x34, 0x35, 0x36
 .byte 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0xff
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x0, 0x1
@@ -386,27 +402,28 @@ SYM(vb64_decode_armv7_neon):
 .byte 0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x32, 0x33
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
-.size SYM(vb64_decode_armv7_neon), .-SYM(vb64_decode_armv7_neon)
+SIZE(SYM(vb64_decode_armv7_neon))
 
 .text
 .p2align 4
 .globl SYM(vb64url_encode_armv7_neon)
-.type SYM(vb64url_encode_armv7_neon), %function
+HIDDEN(SYM(vb64url_encode_armv7_neon))
+TYPE(SYM(vb64url_encode_armv7_neon))
 SYM(vb64url_encode_armv7_neon):
     add r3, r0, #0
-    vldr d16, .Lvb64url_encode_armv7_neon_1+0
-    vldr d17, .Lvb64url_encode_armv7_neon_1+8
-    vldr d18, .Lvb64url_encode_armv7_neon_1+16
-    vldr d19, .Lvb64url_encode_armv7_neon_1+24
-    vldr d20, .Lvb64url_encode_armv7_neon_1+32
-    vldr d21, .Lvb64url_encode_armv7_neon_1+40
-    vldr d22, .Lvb64url_encode_armv7_neon_1+48
-    vldr d23, .Lvb64url_encode_armv7_neon_1+56
+    vldr d16, LOCAL(vb64url_encode_armv7_neon_1)+0
+    vldr d17, LOCAL(vb64url_encode_armv7_neon_1)+8
+    vldr d18, LOCAL(vb64url_encode_armv7_neon_1)+16
+    vldr d19, LOCAL(vb64url_encode_armv7_neon_1)+24
+    vldr d20, LOCAL(vb64url_encode_armv7_neon_1)+32
+    vldr d21, LOCAL(vb64url_encode_armv7_neon_1)+40
+    vldr d22, LOCAL(vb64url_encode_armv7_neon_1)+48
+    vldr d23, LOCAL(vb64url_encode_armv7_neon_1)+56
     vmov.i8 d7, #63
     vmov.i8 d28, #32
-    b .Lvb64url_encode_armv7_neon_5
+    b LOCAL(vb64url_encode_armv7_neon_5)
 .p2align 4
-.Lvb64url_encode_armv7_neon_4:
+LOCAL(vb64url_encode_armv7_neon_4):
     vld3.8 {d0, d1, d2}, [r1]!
     vshr.u8 d3, d0, #2
     vshl.i8 d4, d0, #4
@@ -432,12 +449,12 @@ SYM(vb64url_encode_armv7_neon):
     vtbx.8 d27, {d20, d21, d22, d23}, d29
     vst4.8 {d24, d25, d26, d27}, [r0]!
     sub r2, r2, #24
-.Lvb64url_encode_armv7_neon_5:
+LOCAL(vb64url_encode_armv7_neon_5):
     cmp r2, #24
-    bhs .Lvb64url_encode_armv7_neon_4
-    b .Lvb64url_encode_armv7_neon_32
+    bhs LOCAL(vb64url_encode_armv7_neon_4)
+    b LOCAL(vb64url_encode_armv7_neon_32)
 .p2align 4
-.Lvb64url_encode_armv7_neon_31:
+LOCAL(vb64url_encode_armv7_neon_31):
     vld3.8 {d0[0], d1[0], d2[0]}, [r1]!
     vshr.u8 d3, d0, #2
     vshl.i8 d4, d0, #4
@@ -463,11 +480,11 @@ SYM(vb64url_encode_armv7_neon):
     vtbx.8 d27, {d20, d21, d22, d23}, d29
     vst4.8 {d24[0], d25[0], d26[0], d27[0]}, [r0]!
     sub r2, r2, #3
-.Lvb64url_encode_armv7_neon_32:
+LOCAL(vb64url_encode_armv7_neon_32):
     cmp r2, #3
-    bhs .Lvb64url_encode_armv7_neon_31
+    bhs LOCAL(vb64url_encode_armv7_neon_31)
     cmp r2, #1
-    bne .Lvb64url_encode_armv7_neon_58
+    bne LOCAL(vb64url_encode_armv7_neon_58)
     vmov.i8 d1, #0
     vmov.i8 d2, #0
     vld1.8 {d0[0]}, [r1]!
@@ -494,10 +511,10 @@ SYM(vb64url_encode_armv7_neon):
     vsub.i8 d29, d6, d28
     vtbx.8 d27, {d20, d21, d22, d23}, d29
     vst2.8 {d24[0], d25[0]}, [r0]!
-    b .Lvb64url_encode_armv7_neon_59
-.Lvb64url_encode_armv7_neon_58:
+    b LOCAL(vb64url_encode_armv7_neon_59)
+LOCAL(vb64url_encode_armv7_neon_58):
     cmp r2, #2
-    bne .Lvb64url_encode_armv7_neon_86
+    bne LOCAL(vb64url_encode_armv7_neon_86)
     vmov.i8 d2, #0
     vld2.8 {d0[0], d1[0]}, [r1]!
     vshr.u8 d3, d0, #2
@@ -523,14 +540,14 @@ SYM(vb64url_encode_armv7_neon):
     vsub.i8 d29, d6, d28
     vtbx.8 d27, {d20, d21, d22, d23}, d29
     vst3.8 {d24[0], d25[0], d26[0]}, [r0]!
-    b .Lvb64url_encode_armv7_neon_87
-.Lvb64url_encode_armv7_neon_86:
-.Lvb64url_encode_armv7_neon_87:
-.Lvb64url_encode_armv7_neon_59:
+    b LOCAL(vb64url_encode_armv7_neon_87)
+LOCAL(vb64url_encode_armv7_neon_86):
+LOCAL(vb64url_encode_armv7_neon_87):
+LOCAL(vb64url_encode_armv7_neon_59):
     sub r0, r0, r3
     bx lr
 .p2align 3
-.Lvb64url_encode_armv7_neon_1:
+LOCAL(vb64url_encode_armv7_neon_1):
 .byte 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48
 .byte 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x50
 .byte 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58
@@ -539,34 +556,35 @@ SYM(vb64url_encode_armv7_neon):
 .byte 0x6f, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76
 .byte 0x77, 0x78, 0x79, 0x7a, 0x30, 0x31, 0x32, 0x33
 .byte 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x2d, 0x5f
-.size SYM(vb64url_encode_armv7_neon), .-SYM(vb64url_encode_armv7_neon)
+SIZE(SYM(vb64url_encode_armv7_neon))
 
 .text
 .p2align 4
 .globl SYM(vb64url_decode_armv7_neon)
-.type SYM(vb64url_decode_armv7_neon), %function
+HIDDEN(SYM(vb64url_decode_armv7_neon))
+TYPE(SYM(vb64url_decode_armv7_neon))
 SYM(vb64url_decode_armv7_neon):
     add r3, r0, #0
     vmov.i8 d30, #0
     vmov.i8 d16, #0
     vmov.i8 d17, #0
-    vldr d16, .Lvb64url_decode_armv7_neon_4+0
-    vldr d17, .Lvb64url_decode_armv7_neon_4+8
-    vldr d18, .Lvb64url_decode_armv7_neon_4+16
-    vldr d19, .Lvb64url_decode_armv7_neon_4+24
-    vldr d20, .Lvb64url_decode_armv7_neon_4+32
-    vldr d21, .Lvb64url_decode_armv7_neon_4+40
-    vldr d22, .Lvb64url_decode_armv7_neon_4+48
-    vldr d23, .Lvb64url_decode_armv7_neon_4+56
-    vldr d24, .Lvb64url_decode_armv7_neon_4+64
-    vldr d25, .Lvb64url_decode_armv7_neon_4+72
-    vldr d26, .Lvb64url_decode_armv7_neon_4+80
-    vldr d27, .Lvb64url_decode_armv7_neon_4+88
+    vldr d16, LOCAL(vb64url_decode_armv7_neon_4)+0
+    vldr d17, LOCAL(vb64url_decode_armv7_neon_4)+8
+    vldr d18, LOCAL(vb64url_decode_armv7_neon_4)+16
+    vldr d19, LOCAL(vb64url_decode_armv7_neon_4)+24
+    vldr d20, LOCAL(vb64url_decode_armv7_neon_4)+32
+    vldr d21, LOCAL(vb64url_decode_armv7_neon_4)+40
+    vldr d22, LOCAL(vb64url_decode_armv7_neon_4)+48
+    vldr d23, LOCAL(vb64url_decode_armv7_neon_4)+56
+    vldr d24, LOCAL(vb64url_decode_armv7_neon_4)+64
+    vldr d25, LOCAL(vb64url_decode_armv7_neon_4)+72
+    vldr d26, LOCAL(vb64url_decode_armv7_neon_4)+80
+    vldr d27, LOCAL(vb64url_decode_armv7_neon_4)+88
     vmov.i8 d28, #43
     vmov.i8 d29, #32
-    b .Lvb64url_decode_armv7_neon_8
+    b LOCAL(vb64url_decode_armv7_neon_8)
 .p2align 4
-.Lvb64url_decode_armv7_neon_7:
+LOCAL(vb64url_decode_armv7_neon_7):
     vld4.8 {d0, d1, d2, d3}, [r1]!
     vsub.i8 d31, d0, d28
     vmov.i8 d4, #255
@@ -610,16 +628,16 @@ SYM(vb64url_decode_armv7_neon):
     vorr d6, d6, d7
     vst3.8 {d4, d5, d6}, [r0]!
     sub r2, r2, #32
-.Lvb64url_decode_armv7_neon_8:
+LOCAL(vb64url_decode_armv7_neon_8):
     cmp r2, #32
-    bhs .Lvb64url_decode_armv7_neon_7
+    bhs LOCAL(vb64url_decode_armv7_neon_7)
     vmov.i8 d0, #65
     vmov.i8 d1, #65
     vmov.i8 d2, #65
     vmov.i8 d3, #65
-    b .Lvb64url_decode_armv7_neon_57
+    b LOCAL(vb64url_decode_armv7_neon_57)
 .p2align 4
-.Lvb64url_decode_armv7_neon_56:
+LOCAL(vb64url_decode_armv7_neon_56):
     vld4.8 {d0[0], d1[0], d2[0], d3[0]}, [r1]!
     vsub.i8 d31, d0, d28
     vmov.i8 d4, #255
@@ -663,11 +681,11 @@ SYM(vb64url_decode_armv7_neon):
     vorr d6, d6, d7
     vst3.8 {d4[0], d5[0], d6[0]}, [r0]!
     sub r2, r2, #4
-.Lvb64url_decode_armv7_neon_57:
+LOCAL(vb64url_decode_armv7_neon_57):
     cmp r2, #4
-    bhs .Lvb64url_decode_armv7_neon_56
+    bhs LOCAL(vb64url_decode_armv7_neon_56)
     cmp r2, #3
-    bne .Lvb64url_decode_armv7_neon_101
+    bne LOCAL(vb64url_decode_armv7_neon_101)
     vmov.i8 d3, #65
     vld3.8 {d0[0], d1[0], d2[0]}, [r1]!
     vsub.i8 d31, d0, d28
@@ -713,10 +731,10 @@ SYM(vb64url_decode_armv7_neon):
     vtst.8 d31, d6, d6
     vorr d30, d30, d31
     vst2.8 {d4[0], d5[0]}, [r0]!
-    b .Lvb64url_decode_armv7_neon_102
-.Lvb64url_decode_armv7_neon_101:
+    b LOCAL(vb64url_decode_armv7_neon_102)
+LOCAL(vb64url_decode_armv7_neon_101):
     cmp r2, #2
-    bne .Lvb64url_decode_armv7_neon_148
+    bne LOCAL(vb64url_decode_armv7_neon_148)
     vmov.i8 d2, #65
     vmov.i8 d3, #65
     vld2.8 {d0[0], d1[0]}, [r1]!
@@ -763,16 +781,16 @@ SYM(vb64url_decode_armv7_neon):
     vtst.8 d31, d5, d5
     vorr d30, d30, d31
     vst1.8 {d4[0]}, [r0]!
-    b .Lvb64url_decode_armv7_neon_149
-.Lvb64url_decode_armv7_neon_148:
+    b LOCAL(vb64url_decode_armv7_neon_149)
+LOCAL(vb64url_decode_armv7_neon_148):
     cmp r2, #1
-    bne .Lvb64url_decode_armv7_neon_196
+    bne LOCAL(vb64url_decode_armv7_neon_196)
     vmov.i8 d30, #255
-    b .Lvb64url_decode_armv7_neon_197
-.Lvb64url_decode_armv7_neon_196:
-.Lvb64url_decode_armv7_neon_197:
-.Lvb64url_decode_armv7_neon_149:
-.Lvb64url_decode_armv7_neon_102:
+    b LOCAL(vb64url_decode_armv7_neon_197)
+LOCAL(vb64url_decode_armv7_neon_196):
+LOCAL(vb64url_decode_armv7_neon_197):
+LOCAL(vb64url_decode_armv7_neon_149):
+LOCAL(vb64url_decode_armv7_neon_102):
     vmov.i8 d16, #0
     vmov.i8 d17, #0
     vshr.u8 d31, d30, #7
@@ -789,7 +807,7 @@ SYM(vb64url_decode_armv7_neon):
     orr r0, r0, r1
     bx lr
 .p2align 3
-.Lvb64url_decode_armv7_neon_4:
+LOCAL(vb64url_decode_armv7_neon_4):
 .byte 0xff, 0xff, 0x3e, 0xff, 0xff, 0x34, 0x35, 0x36
 .byte 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0xff
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x0, 0x1
@@ -802,9 +820,30 @@ SYM(vb64url_decode_armv7_neon):
 .byte 0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x32, 0x33
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
-.size SYM(vb64url_decode_armv7_neon), .-SYM(vb64url_decode_armv7_neon)
+SIZE(SYM(vb64url_decode_armv7_neon))
 
-#if defined(__linux__) && defined(__ELF__)
+#endif
+#ifdef __ELF__
+#if defined(__aarch64__)
+.section .note.gnu.property,"a",%note
+.p2align 3
+.long 4, 16, 5
+.asciz "GNU"
+.long 0xc0000000, 4, 3, 0
+#elif defined(__x86_64__)
+.section .note.gnu.property,"a",%note
+.p2align 3
+.long 4, 16, 5
+.asciz "GNU"
+.long 0xc0000002, 4, 3, 0
+#elif defined(__i386__)
+.section .note.gnu.property,"a",%note
+.p2align 2
+.long 4, 12, 5
+.asciz "GNU"
+.long 0xc0000002, 4, 3
+#endif
+#ifdef __linux__
 .section .note.GNU-stack,"",%progbits
 #endif
 #endif

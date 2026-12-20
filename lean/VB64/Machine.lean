@@ -243,6 +243,33 @@ theorem exec_preserves {α} (g : M.State → α) (f : M.Instr → Bool)
   | whileF => rfl
   | whileT _ _ _ ihb ihw => rw [ihw hp, ihb (by simpa [progAll] using hp)]
 
+/-! ## Facts that some instructions establish and others break -/
+
+/-- Whether the fact is known after `p`, given whether it was known before. -/
+def progFlow (f : M.Instr → Bool → Bool) : Prog M.Instr M.Cond → Bool → Bool
+  | .block is, b => is.foldl (fun b i => f i b) b
+  | .seq p q, b => progFlow f q (progFlow f p b)
+  | .ite _ p q, b => progFlow f p b && progFlow f q b
+  | .while _ p, b => b && progFlow f p b
+
+theorem exec_flow (M : Isa) {H : M.State → Prop} {f : M.Instr → Bool → Bool}
+    (hf : ∀ i b s, (b = true → H s) → f i b = true → H (M.step i s)) {p : Prog M.Instr M.Cond} {s s' t}
+    (e : M.Exec p s s' t) : ∀ b, (b = true → H s) → progFlow f p b = true → H s' := by
+  induction e with
+  | @block is s =>
+    induction is generalizing s with
+    | nil => exact fun _ h hc => h hc
+    | cons i is ih => exact fun b h hc => ih (f i b) (hf i b s h) hc
+  | seq _ _ ihp ihq => exact fun b h hc => ihq _ (ihp b h) hc
+  | iteT _ _ ih => intro b h hc; simp only [progFlow, Bool.and_eq_true] at hc; exact ih b h hc.1
+  | iteF _ _ ih => intro b h hc; simp only [progFlow, Bool.and_eq_true] at hc; exact ih b h hc.2
+  | whileF _ => intro b h hc; simp only [progFlow, Bool.and_eq_true] at hc; exact h hc.1
+  | whileT _ _ _ ihb ihw =>
+    intro b h hc
+    have hc' := hc
+    simp only [progFlow, Bool.and_eq_true] at hc'
+    exact ihw b (fun _ => ihb b h hc'.2) hc
+
 theorem exec_det {M : Isa} {p : Prog M.Instr M.Cond} {s s₁ s₂ : M.State} {t₁ t₂ : List Obs}
     (h₁ : M.Exec p s s₁ t₁) (h₂ : M.Exec p s s₂ t₂) : s₁ = s₂ := by
   induction h₁ generalizing s₂ t₂ with

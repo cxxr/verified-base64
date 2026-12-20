@@ -4,9 +4,9 @@ import VB64.SpecProofs
 /-!
 # ARMv7: constant time and ABI
 
-* `encodeArmv7_ct`, `decodeArmv7_ct` and the `Raw` forms: the observation trace
+* `encode_ct`, `decode_ct` and the `Raw` forms: the observation trace
   (every branch outcome and memory address) is a function of r0..r2 (dst, src, n) alone.
-* `encodeArmv7_abi`, `decodeArmv7_abi` and the `Raw` forms: r4..r11, sp (r13),
+* `encode_abi`, `decode_abi` and the `Raw` forms: r4..r11, sp (r13),
   lr (r14) and d8..d15 are never written.
 -/
 
@@ -96,26 +96,26 @@ section
 set_option maxRecDepth 100000
 variable [Alphabet]
 
-theorem encodeWithArmv7_ct (pad : Bool) {s₁ s₂ s₁' s₂' t₁ t₂}
+theorem encodeWith_ct (pad : Bool) {s₁ s₂ s₁' s₂' t₁ t₂}
     (e₁ : isa.Exec (encodeWith pad) s₁ s₁' t₁) (e₂ : isa.Exec (encodeWith pad) s₂ s₂' t₂)
     (h : ∀ r : CReg, r.val < 3 → s₁.r r = s₂.r r) : t₁ = t₂ :=
   ctCert.noninterference_final (p := encodeBody pad) (by cases pad <;> decide_alphabet) (by decide) e₁ e₂
     (pubOf_eq_of h)
 
-theorem encodeArmv7_ct {s₁ s₂ s₁' s₂' t₁ t₂}
+theorem encode_ct {s₁ s₂ s₁' s₂' t₁ t₂}
     (e₁ : isa.Exec encode s₁ s₁' t₁) (e₂ : isa.Exec encode s₂ s₂' t₂)
-    (h : ∀ r : CReg, r.val < 3 → s₁.r r = s₂.r r) : t₁ = t₂ := encodeWithArmv7_ct true e₁ e₂ h
+    (h : ∀ r : CReg, r.val < 3 → s₁.r r = s₂.r r) : t₁ = t₂ := encodeWith_ct true e₁ e₂ h
 
-theorem encodeRawArmv7_ct {s₁ s₂ s₁' s₂' t₁ t₂}
+theorem encodeRaw_ct {s₁ s₂ s₁' s₂' t₁ t₂}
     (e₁ : isa.Exec encodeRaw s₁ s₁' t₁) (e₂ : isa.Exec encodeRaw s₂ s₂' t₂)
-    (h : ∀ r : CReg, r.val < 3 → s₁.r r = s₂.r r) : t₁ = t₂ := encodeWithArmv7_ct false e₁ e₂ h
+    (h : ∀ r : CReg, r.val < 3 → s₁.r r = s₂.r r) : t₁ = t₂ := encodeWith_ct false e₁ e₂ h
 
-theorem decodeArmv7_ct {s₁ s₂ s₁' s₂' t₁ t₂}
+theorem decode_ct {s₁ s₂ s₁' s₂' t₁ t₂}
     (e₁ : isa.Exec decode s₁ s₁' t₁) (e₂ : isa.Exec decode s₂ s₂' t₂)
     (h : ∀ r : CReg, r.val < 3 → s₁.r r = s₂.r r) : t₁ = t₂ :=
   ctCert.noninterference_final (p := decodeBody) (by decide_alphabet) (by decide) e₁ e₂ (pubOf_eq_of h)
 
-theorem decodeRawArmv7_ct {s₁ s₂ s₁' s₂' t₁ t₂}
+theorem decodeRaw_ct {s₁ s₂ s₁' s₂' t₁ t₂}
     (e₁ : isa.Exec decodeRaw s₁ s₁' t₁) (e₂ : isa.Exec decodeRaw s₂ s₂' t₂)
     (h : ∀ r : CReg, r.val < 3 → s₁.r r = s₂.r r) : t₁ = t₂ :=
   ctCert.noninterference_final (p := decodeRawBody) (by decide_alphabet) (by decide) e₁ e₂ (pubOf_eq_of h)
@@ -216,16 +216,16 @@ section
 set_option maxRecDepth 100000
 variable [Alphabet]
 
-theorem encodeArmv7_abi {s s' t} (e : isa.Exec encode s s' t) : preserved s' = preserved s :=
+theorem encode_abi {s s' t} (e : isa.Exec encode s s' t) : preserved s' = preserved s :=
   isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
 
-theorem encodeRawArmv7_abi {s s' t} (e : isa.Exec encodeRaw s s' t) : preserved s' = preserved s :=
+theorem encodeRaw_abi {s s' t} (e : isa.Exec encodeRaw s s' t) : preserved s' = preserved s :=
   isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
 
-theorem decodeArmv7_abi {s s' t} (e : isa.Exec decode s s' t) : preserved s' = preserved s :=
+theorem decode_abi {s s' t} (e : isa.Exec decode s s' t) : preserved s' = preserved s :=
   isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
 
-theorem decodeRawArmv7_abi {s s' t} (e : isa.Exec decodeRaw s s' t) : preserved s' = preserved s :=
+theorem decodeRaw_abi {s s' t} (e : isa.Exec decodeRaw s s' t) : preserved s' = preserved s :=
   isa.exec_preserves preserved abiOK abiOK_sound (by decide_alphabet) e
 
 end

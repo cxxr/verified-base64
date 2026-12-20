@@ -3,28 +3,48 @@
 #if defined(__AARCH64EB__) || defined(__ARMEB__)
 #error vb64 requires little-endian Arm
 #endif
-#ifdef __APPLE__
+#if __SIZEOF_POINTER__ != 8
+#error vb64 needs 64-bit pointers on this architecture
+#endif
+#if defined(__APPLE__)
 #define SYM(x) _##x
+#define LOCAL(x) L##x
+#define HIDDEN(x) .private_extern x
+#define TYPE(x)
+#define SIZE(x)
+#elif defined(__ELF__)
+#define SYM(x) x
+#define LOCAL(x) .L##x
+#define HIDDEN(x) .hidden x
+#define TYPE(x) .type x, %function
+#define SIZE(x) .size x, .-x
 #else
 #define SYM(x) x
+#define LOCAL(x) .L##x
+#define HIDDEN(x)
+#define TYPE(x)
+#define SIZE(x)
 #endif
 .text
 .p2align 4
 .globl SYM(vb64_encode_neon)
+HIDDEN(SYM(vb64_encode_neon))
+TYPE(SYM(vb64_encode_neon))
 SYM(vb64_encode_neon):
+    hint #34 // bti c
     add x3, x0, #0
-    ldr q16, Lvb64_encode_neon_1+0
-    ldr q17, Lvb64_encode_neon_1+16
-    ldr q18, Lvb64_encode_neon_1+32
-    ldr q19, Lvb64_encode_neon_1+48
-    ldr q20, Lvb64_encode_neon_2+0
-    ldr q21, Lvb64_encode_neon_2+16
-    ldr q22, Lvb64_encode_neon_2+32
-    ldr q23, Lvb64_encode_neon_2+48
+    ldr q16, LOCAL(vb64_encode_neon_1)+0
+    ldr q17, LOCAL(vb64_encode_neon_1)+16
+    ldr q18, LOCAL(vb64_encode_neon_1)+32
+    ldr q19, LOCAL(vb64_encode_neon_1)+48
+    ldr q20, LOCAL(vb64_encode_neon_2)+0
+    ldr q21, LOCAL(vb64_encode_neon_2)+16
+    ldr q22, LOCAL(vb64_encode_neon_2)+32
+    ldr q23, LOCAL(vb64_encode_neon_2)+48
     movi v31.16b, #63
-    b Lvb64_encode_neon_5
+    b LOCAL(vb64_encode_neon_5)
 .p2align 4
-Lvb64_encode_neon_4:
+LOCAL(vb64_encode_neon_4):
     ld3 {v0.16b, v1.16b, v2.16b}, [x1], #48
     ushr v3.16b, v0.16b, #2
     shl v4.16b, v0.16b, #4
@@ -42,12 +62,12 @@ Lvb64_encode_neon_4:
     tbl v27.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v6.16b
     st4 {v24.16b, v25.16b, v26.16b, v27.16b}, [x0], #64
     sub x2, x2, #48
-Lvb64_encode_neon_5:
+LOCAL(vb64_encode_neon_5):
     cmp x2, #48
-    b.hs Lvb64_encode_neon_4
-    b Lvb64_encode_neon_24
+    b.hs LOCAL(vb64_encode_neon_4)
+    b LOCAL(vb64_encode_neon_24)
 .p2align 4
-Lvb64_encode_neon_23:
+LOCAL(vb64_encode_neon_23):
     ldr q0, [x1]
     tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
     tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
@@ -60,12 +80,12 @@ Lvb64_encode_neon_23:
     add x0, x0, #16
     add x1, x1, #12
     sub x2, x2, #12
-Lvb64_encode_neon_24:
+LOCAL(vb64_encode_neon_24):
     cmp x2, #16
-    b.hs Lvb64_encode_neon_23
-    b Lvb64_encode_neon_38
+    b.hs LOCAL(vb64_encode_neon_23)
+    b LOCAL(vb64_encode_neon_38)
 .p2align 4
-Lvb64_encode_neon_37:
+LOCAL(vb64_encode_neon_37):
     ldrb w5, [x1, #0]
     ldrb w6, [x1, #1]
     ldrb w7, [x1, #2]
@@ -73,7 +93,8 @@ Lvb64_encode_neon_37:
     lsl x7, x7, #16
     orr x5, x5, x6
     orr x5, x5, x7
-    fmov s0, w5
+    movi v0.16b, #0
+    ins v0.s[0], w5
     tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
     tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
     ushl v4.16b, v4.16b, v22.16b
@@ -81,18 +102,19 @@ Lvb64_encode_neon_37:
     orr v4.16b, v4.16b, v5.16b
     and v4.16b, v4.16b, v31.16b
     tbl v6.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v4.16b
-    fmov w8, s6
+    umov w8, v6.s[0]
     str w8, [x0, #0]
     add x0, x0, #4
     add x1, x1, #3
     sub x2, x2, #3
-Lvb64_encode_neon_38:
+LOCAL(vb64_encode_neon_38):
     cmp x2, #3
-    b.hs Lvb64_encode_neon_37
+    b.hs LOCAL(vb64_encode_neon_37)
     cmp x2, #1
-    b.ne Lvb64_encode_neon_59
+    b.ne LOCAL(vb64_encode_neon_59)
     ldrb w5, [x1, #0]
-    fmov s0, w5
+    movi v0.16b, #0
+    ins v0.s[0], w5
     tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
     tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
     ushl v4.16b, v4.16b, v22.16b
@@ -100,22 +122,23 @@ Lvb64_encode_neon_38:
     orr v4.16b, v4.16b, v5.16b
     and v4.16b, v4.16b, v31.16b
     tbl v6.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v4.16b
-    fmov w8, s6
+    umov w8, v6.s[0]
     and x8, x8, #65535
     mov x7, #15677
     lsl x7, x7, #16
     orr x8, x8, x7
     str w8, [x0, #0]
     add x0, x0, #4
-    b Lvb64_encode_neon_60
-Lvb64_encode_neon_59:
+    b LOCAL(vb64_encode_neon_60)
+LOCAL(vb64_encode_neon_59):
     cmp x2, #2
-    b.ne Lvb64_encode_neon_77
+    b.ne LOCAL(vb64_encode_neon_77)
     ldrb w5, [x1, #0]
     ldrb w6, [x1, #1]
     lsl x6, x6, #8
     orr x5, x5, x6
-    fmov s0, w5
+    movi v0.16b, #0
+    ins v0.s[0], w5
     tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
     tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
     ushl v4.16b, v4.16b, v22.16b
@@ -123,59 +146,63 @@ Lvb64_encode_neon_59:
     orr v4.16b, v4.16b, v5.16b
     and v4.16b, v4.16b, v31.16b
     tbl v6.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v4.16b
-    fmov w8, s6
+    umov w8, v6.s[0]
     and x8, x8, #16777215
     mov x7, #61
     lsl x7, x7, #24
     orr x8, x8, x7
     str w8, [x0, #0]
     add x0, x0, #4
-    b Lvb64_encode_neon_78
-Lvb64_encode_neon_77:
-Lvb64_encode_neon_78:
-Lvb64_encode_neon_60:
+    b LOCAL(vb64_encode_neon_78)
+LOCAL(vb64_encode_neon_77):
+LOCAL(vb64_encode_neon_78):
+LOCAL(vb64_encode_neon_60):
     sub x0, x0, x3
     ret
 .p2align 4
-Lvb64_encode_neon_1:
+LOCAL(vb64_encode_neon_1):
 .byte 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x50
 .byte 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66
 .byte 0x67, 0x68, 0x69, 0x6a, 0x6b, 0x6c, 0x6d, 0x6e, 0x6f, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76
 .byte 0x77, 0x78, 0x79, 0x7a, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x2b, 0x2f
 .p2align 4
-Lvb64_encode_neon_2:
+LOCAL(vb64_encode_neon_2):
 .byte 0x0, 0x0, 0x1, 0x2, 0x3, 0x3, 0x4, 0x5, 0x6, 0x6, 0x7, 0x8, 0x9, 0x9, 0xa, 0xb
 .byte 0xff, 0x1, 0x2, 0xff, 0xff, 0x4, 0x5, 0xff, 0xff, 0x7, 0x8, 0xff, 0xff, 0xa, 0xb, 0xff
 .byte 0xfe, 0x4, 0x2, 0x0, 0xfe, 0x4, 0x2, 0x0, 0xfe, 0x4, 0x2, 0x0, 0xfe, 0x4, 0x2, 0x0
 .byte 0x0, 0xfc, 0xfa, 0x0, 0x0, 0xfc, 0xfa, 0x0, 0x0, 0xfc, 0xfa, 0x0, 0x0, 0xfc, 0xfa, 0x0
+SIZE(SYM(vb64_encode_neon))
 
 .text
 .p2align 4
 .globl SYM(vb64_decode_neon)
+HIDDEN(SYM(vb64_decode_neon))
+TYPE(SYM(vb64_decode_neon))
 SYM(vb64_decode_neon):
+    hint #34 // bti c
     add x3, x0, #0
     mov x6, #0
     mov x12, #0
     mov x13, #0
     movi v25.16b, #0
     tst x2, #3
-    b.ne Lvb64_decode_neon_5
+    b.ne LOCAL(vb64_decode_neon_5)
     cmp x2, #0
-    b.ne Lvb64_decode_neon_7
-    b Lvb64_decode_neon_8
-Lvb64_decode_neon_7:
-    ldr q16, Lvb64_decode_neon_9+0
-    ldr q17, Lvb64_decode_neon_9+16
-    ldr q18, Lvb64_decode_neon_9+32
-    ldr q19, Lvb64_decode_neon_9+48
-    ldr q20, Lvb64_decode_neon_10+0
-    ldr q21, Lvb64_decode_neon_10+16
-    ldr q22, Lvb64_decode_neon_10+32
-    ldr q23, Lvb64_decode_neon_10+48
+    b.ne LOCAL(vb64_decode_neon_7)
+    b LOCAL(vb64_decode_neon_8)
+LOCAL(vb64_decode_neon_7):
+    ldr q16, LOCAL(vb64_decode_neon_9)+0
+    ldr q17, LOCAL(vb64_decode_neon_9)+16
+    ldr q18, LOCAL(vb64_decode_neon_9)+32
+    ldr q19, LOCAL(vb64_decode_neon_9)+48
+    ldr q20, LOCAL(vb64_decode_neon_10)+0
+    ldr q21, LOCAL(vb64_decode_neon_10)+16
+    ldr q22, LOCAL(vb64_decode_neon_10)+32
+    ldr q23, LOCAL(vb64_decode_neon_10)+48
     movi v24.16b, #64
-    b Lvb64_decode_neon_13
+    b LOCAL(vb64_decode_neon_13)
 .p2align 4
-Lvb64_decode_neon_12:
+LOCAL(vb64_decode_neon_12):
     ld4 {v0.16b, v1.16b, v2.16b, v3.16b}, [x1], #64
     tbl v4.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v0.16b
     sub v26.16b, v0.16b, v24.16b
@@ -207,12 +234,12 @@ Lvb64_decode_neon_12:
     orr v2.16b, v2.16b, v7.16b
     st3 {v0.16b, v1.16b, v2.16b}, [x0], #48
     sub x2, x2, #64
-Lvb64_decode_neon_13:
+LOCAL(vb64_decode_neon_13):
     cmp x2, #68
-    b.hs Lvb64_decode_neon_12
-    b Lvb64_decode_neon_46
+    b.hs LOCAL(vb64_decode_neon_12)
+    b LOCAL(vb64_decode_neon_46)
 .p2align 4
-Lvb64_decode_neon_45:
+LOCAL(vb64_decode_neon_45):
     mov x17, #0
     ldrb w5, [x1, #0]
     mov x7, #0
@@ -430,9 +457,9 @@ Lvb64_decode_neon_45:
     add x0, x0, #3
     add x1, x1, #4
     sub x2, x2, #4
-Lvb64_decode_neon_46:
+LOCAL(vb64_decode_neon_46):
     cmp x2, #8
-    b.hs Lvb64_decode_neon_45
+    b.hs LOCAL(vb64_decode_neon_45)
     ldrb w5, [x1, #3]
     sub x9, x5, #61
     mov x10, #61
@@ -675,11 +702,11 @@ Lvb64_decode_neon_46:
     strb w9, [x0, #1]
     strb w17, [x0, #2]
     add x0, x0, #3
-Lvb64_decode_neon_8:
-    b Lvb64_decode_neon_6
-Lvb64_decode_neon_5:
+LOCAL(vb64_decode_neon_8):
+    b LOCAL(vb64_decode_neon_6)
+LOCAL(vb64_decode_neon_5):
     mov x6, #1
-Lvb64_decode_neon_6:
+LOCAL(vb64_decode_neon_6):
     ushr v26.16b, v25.16b, #7
     umaxv b26, v26.16b
     umov w7, v26.b[0]
@@ -694,44 +721,48 @@ Lvb64_decode_neon_6:
     orr x0, x0, x9
     ret
 .p2align 4
-Lvb64_decode_neon_9:
+LOCAL(vb64_decode_neon_9):
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x3e, 0xff, 0xff, 0xff, 0x3f
 .byte 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .p2align 4
-Lvb64_decode_neon_10:
+LOCAL(vb64_decode_neon_10):
 .byte 0xff, 0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xa, 0xb, 0xc, 0xd, 0xe
 .byte 0xf, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0xff, 0xff, 0xff, 0xff, 0xff
 .byte 0xff, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28
 .byte 0x29, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x32, 0x33, 0xff, 0xff, 0xff, 0xff, 0xff
+SIZE(SYM(vb64_decode_neon))
 
 .text
 .p2align 4
 .globl SYM(vb64_encode_neon_dit)
+HIDDEN(SYM(vb64_encode_neon_dit))
+TYPE(SYM(vb64_encode_neon_dit))
 SYM(vb64_encode_neon_dit):
+    hint #34 // bti c
     mrs x4, S3_3_C4_C2_5
     cmp x4, #0
-    b.ne Lvb64_encode_neon_dit_1
+    b.ne LOCAL(vb64_encode_neon_dit_1)
 .inst 0xd503415f // msr DIT, #1
     dsb nsh
     isb
-    b Lvb64_encode_neon_dit_2
-Lvb64_encode_neon_dit_1:
-Lvb64_encode_neon_dit_2:
+    b LOCAL(vb64_encode_neon_dit_2)
+LOCAL(vb64_encode_neon_dit_1):
+LOCAL(vb64_encode_neon_dit_2):
     add x3, x0, #0
-    ldr q16, Lvb64_encode_neon_dit_5+0
-    ldr q17, Lvb64_encode_neon_dit_5+16
-    ldr q18, Lvb64_encode_neon_dit_5+32
-    ldr q19, Lvb64_encode_neon_dit_5+48
-    ldr q20, Lvb64_encode_neon_dit_6+0
-    ldr q21, Lvb64_encode_neon_dit_6+16
-    ldr q22, Lvb64_encode_neon_dit_6+32
-    ldr q23, Lvb64_encode_neon_dit_6+48
+    ldr q16, LOCAL(vb64_encode_neon_dit_5)+0
+    ldr q17, LOCAL(vb64_encode_neon_dit_5)+16
+    ldr q18, LOCAL(vb64_encode_neon_dit_5)+32
+    ldr q19, LOCAL(vb64_encode_neon_dit_5)+48
+    ldr q20, LOCAL(vb64_encode_neon_dit_6)+0
+    ldr q21, LOCAL(vb64_encode_neon_dit_6)+16
+    ldr q22, LOCAL(vb64_encode_neon_dit_6)+32
+    ldr q23, LOCAL(vb64_encode_neon_dit_6)+48
     movi v31.16b, #63
-    b Lvb64_encode_neon_dit_9
+    b LOCAL(vb64_encode_neon_dit_9)
 .p2align 4
-Lvb64_encode_neon_dit_8:
+LOCAL(vb64_encode_neon_dit_8):
     ld3 {v0.16b, v1.16b, v2.16b}, [x1], #48
     ushr v3.16b, v0.16b, #2
     shl v4.16b, v0.16b, #4
@@ -749,12 +780,12 @@ Lvb64_encode_neon_dit_8:
     tbl v27.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v6.16b
     st4 {v24.16b, v25.16b, v26.16b, v27.16b}, [x0], #64
     sub x2, x2, #48
-Lvb64_encode_neon_dit_9:
+LOCAL(vb64_encode_neon_dit_9):
     cmp x2, #48
-    b.hs Lvb64_encode_neon_dit_8
-    b Lvb64_encode_neon_dit_28
+    b.hs LOCAL(vb64_encode_neon_dit_8)
+    b LOCAL(vb64_encode_neon_dit_28)
 .p2align 4
-Lvb64_encode_neon_dit_27:
+LOCAL(vb64_encode_neon_dit_27):
     ldr q0, [x1]
     tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
     tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
@@ -767,12 +798,12 @@ Lvb64_encode_neon_dit_27:
     add x0, x0, #16
     add x1, x1, #12
     sub x2, x2, #12
-Lvb64_encode_neon_dit_28:
+LOCAL(vb64_encode_neon_dit_28):
     cmp x2, #16
-    b.hs Lvb64_encode_neon_dit_27
-    b Lvb64_encode_neon_dit_42
+    b.hs LOCAL(vb64_encode_neon_dit_27)
+    b LOCAL(vb64_encode_neon_dit_42)
 .p2align 4
-Lvb64_encode_neon_dit_41:
+LOCAL(vb64_encode_neon_dit_41):
     ldrb w5, [x1, #0]
     ldrb w6, [x1, #1]
     ldrb w7, [x1, #2]
@@ -780,7 +811,8 @@ Lvb64_encode_neon_dit_41:
     lsl x7, x7, #16
     orr x5, x5, x6
     orr x5, x5, x7
-    fmov s0, w5
+    movi v0.16b, #0
+    ins v0.s[0], w5
     tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
     tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
     ushl v4.16b, v4.16b, v22.16b
@@ -788,18 +820,19 @@ Lvb64_encode_neon_dit_41:
     orr v4.16b, v4.16b, v5.16b
     and v4.16b, v4.16b, v31.16b
     tbl v6.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v4.16b
-    fmov w8, s6
+    umov w8, v6.s[0]
     str w8, [x0, #0]
     add x0, x0, #4
     add x1, x1, #3
     sub x2, x2, #3
-Lvb64_encode_neon_dit_42:
+LOCAL(vb64_encode_neon_dit_42):
     cmp x2, #3
-    b.hs Lvb64_encode_neon_dit_41
+    b.hs LOCAL(vb64_encode_neon_dit_41)
     cmp x2, #1
-    b.ne Lvb64_encode_neon_dit_63
+    b.ne LOCAL(vb64_encode_neon_dit_63)
     ldrb w5, [x1, #0]
-    fmov s0, w5
+    movi v0.16b, #0
+    ins v0.s[0], w5
     tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
     tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
     ushl v4.16b, v4.16b, v22.16b
@@ -807,22 +840,23 @@ Lvb64_encode_neon_dit_42:
     orr v4.16b, v4.16b, v5.16b
     and v4.16b, v4.16b, v31.16b
     tbl v6.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v4.16b
-    fmov w8, s6
+    umov w8, v6.s[0]
     and x8, x8, #65535
     mov x7, #15677
     lsl x7, x7, #16
     orr x8, x8, x7
     str w8, [x0, #0]
     add x0, x0, #4
-    b Lvb64_encode_neon_dit_64
-Lvb64_encode_neon_dit_63:
+    b LOCAL(vb64_encode_neon_dit_64)
+LOCAL(vb64_encode_neon_dit_63):
     cmp x2, #2
-    b.ne Lvb64_encode_neon_dit_81
+    b.ne LOCAL(vb64_encode_neon_dit_81)
     ldrb w5, [x1, #0]
     ldrb w6, [x1, #1]
     lsl x6, x6, #8
     orr x5, x5, x6
-    fmov s0, w5
+    movi v0.16b, #0
+    ins v0.s[0], w5
     tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
     tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
     ushl v4.16b, v4.16b, v22.16b
@@ -830,74 +864,78 @@ Lvb64_encode_neon_dit_63:
     orr v4.16b, v4.16b, v5.16b
     and v4.16b, v4.16b, v31.16b
     tbl v6.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v4.16b
-    fmov w8, s6
+    umov w8, v6.s[0]
     and x8, x8, #16777215
     mov x7, #61
     lsl x7, x7, #24
     orr x8, x8, x7
     str w8, [x0, #0]
     add x0, x0, #4
-    b Lvb64_encode_neon_dit_82
-Lvb64_encode_neon_dit_81:
-Lvb64_encode_neon_dit_82:
-Lvb64_encode_neon_dit_64:
+    b LOCAL(vb64_encode_neon_dit_82)
+LOCAL(vb64_encode_neon_dit_81):
+LOCAL(vb64_encode_neon_dit_82):
+LOCAL(vb64_encode_neon_dit_64):
     sub x0, x0, x3
     cmp x4, #0
-    b.ne Lvb64_encode_neon_dit_103
+    b.ne LOCAL(vb64_encode_neon_dit_103)
 .inst 0xd503405f // msr DIT, #0
-    b Lvb64_encode_neon_dit_104
-Lvb64_encode_neon_dit_103:
-Lvb64_encode_neon_dit_104:
+    b LOCAL(vb64_encode_neon_dit_104)
+LOCAL(vb64_encode_neon_dit_103):
+LOCAL(vb64_encode_neon_dit_104):
     ret
 .p2align 4
-Lvb64_encode_neon_dit_5:
+LOCAL(vb64_encode_neon_dit_5):
 .byte 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x50
 .byte 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66
 .byte 0x67, 0x68, 0x69, 0x6a, 0x6b, 0x6c, 0x6d, 0x6e, 0x6f, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76
 .byte 0x77, 0x78, 0x79, 0x7a, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x2b, 0x2f
 .p2align 4
-Lvb64_encode_neon_dit_6:
+LOCAL(vb64_encode_neon_dit_6):
 .byte 0x0, 0x0, 0x1, 0x2, 0x3, 0x3, 0x4, 0x5, 0x6, 0x6, 0x7, 0x8, 0x9, 0x9, 0xa, 0xb
 .byte 0xff, 0x1, 0x2, 0xff, 0xff, 0x4, 0x5, 0xff, 0xff, 0x7, 0x8, 0xff, 0xff, 0xa, 0xb, 0xff
 .byte 0xfe, 0x4, 0x2, 0x0, 0xfe, 0x4, 0x2, 0x0, 0xfe, 0x4, 0x2, 0x0, 0xfe, 0x4, 0x2, 0x0
 .byte 0x0, 0xfc, 0xfa, 0x0, 0x0, 0xfc, 0xfa, 0x0, 0x0, 0xfc, 0xfa, 0x0, 0x0, 0xfc, 0xfa, 0x0
+SIZE(SYM(vb64_encode_neon_dit))
 
 .text
 .p2align 4
 .globl SYM(vb64_decode_neon_dit)
+HIDDEN(SYM(vb64_decode_neon_dit))
+TYPE(SYM(vb64_decode_neon_dit))
 SYM(vb64_decode_neon_dit):
+    hint #34 // bti c
     mrs x4, S3_3_C4_C2_5
     cmp x4, #0
-    b.ne Lvb64_decode_neon_dit_1
+    b.ne LOCAL(vb64_decode_neon_dit_1)
 .inst 0xd503415f // msr DIT, #1
     dsb nsh
     isb
-    b Lvb64_decode_neon_dit_2
-Lvb64_decode_neon_dit_1:
-Lvb64_decode_neon_dit_2:
+    b LOCAL(vb64_decode_neon_dit_2)
+LOCAL(vb64_decode_neon_dit_1):
+LOCAL(vb64_decode_neon_dit_2):
     add x3, x0, #0
     mov x6, #0
     mov x12, #0
     mov x13, #0
     movi v25.16b, #0
     tst x2, #3
-    b.ne Lvb64_decode_neon_dit_9
+    b.ne LOCAL(vb64_decode_neon_dit_9)
     cmp x2, #0
-    b.ne Lvb64_decode_neon_dit_11
-    b Lvb64_decode_neon_dit_12
-Lvb64_decode_neon_dit_11:
-    ldr q16, Lvb64_decode_neon_dit_13+0
-    ldr q17, Lvb64_decode_neon_dit_13+16
-    ldr q18, Lvb64_decode_neon_dit_13+32
-    ldr q19, Lvb64_decode_neon_dit_13+48
-    ldr q20, Lvb64_decode_neon_dit_14+0
-    ldr q21, Lvb64_decode_neon_dit_14+16
-    ldr q22, Lvb64_decode_neon_dit_14+32
-    ldr q23, Lvb64_decode_neon_dit_14+48
+    b.ne LOCAL(vb64_decode_neon_dit_11)
+    b LOCAL(vb64_decode_neon_dit_12)
+LOCAL(vb64_decode_neon_dit_11):
+    ldr q16, LOCAL(vb64_decode_neon_dit_13)+0
+    ldr q17, LOCAL(vb64_decode_neon_dit_13)+16
+    ldr q18, LOCAL(vb64_decode_neon_dit_13)+32
+    ldr q19, LOCAL(vb64_decode_neon_dit_13)+48
+    ldr q20, LOCAL(vb64_decode_neon_dit_14)+0
+    ldr q21, LOCAL(vb64_decode_neon_dit_14)+16
+    ldr q22, LOCAL(vb64_decode_neon_dit_14)+32
+    ldr q23, LOCAL(vb64_decode_neon_dit_14)+48
     movi v24.16b, #64
-    b Lvb64_decode_neon_dit_17
+    b LOCAL(vb64_decode_neon_dit_17)
 .p2align 4
-Lvb64_decode_neon_dit_16:
+LOCAL(vb64_decode_neon_dit_16):
     ld4 {v0.16b, v1.16b, v2.16b, v3.16b}, [x1], #64
     tbl v4.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v0.16b
     sub v26.16b, v0.16b, v24.16b
@@ -929,12 +967,12 @@ Lvb64_decode_neon_dit_16:
     orr v2.16b, v2.16b, v7.16b
     st3 {v0.16b, v1.16b, v2.16b}, [x0], #48
     sub x2, x2, #64
-Lvb64_decode_neon_dit_17:
+LOCAL(vb64_decode_neon_dit_17):
     cmp x2, #68
-    b.hs Lvb64_decode_neon_dit_16
-    b Lvb64_decode_neon_dit_50
+    b.hs LOCAL(vb64_decode_neon_dit_16)
+    b LOCAL(vb64_decode_neon_dit_50)
 .p2align 4
-Lvb64_decode_neon_dit_49:
+LOCAL(vb64_decode_neon_dit_49):
     mov x17, #0
     ldrb w5, [x1, #0]
     mov x7, #0
@@ -1152,9 +1190,9 @@ Lvb64_decode_neon_dit_49:
     add x0, x0, #3
     add x1, x1, #4
     sub x2, x2, #4
-Lvb64_decode_neon_dit_50:
+LOCAL(vb64_decode_neon_dit_50):
     cmp x2, #8
-    b.hs Lvb64_decode_neon_dit_49
+    b.hs LOCAL(vb64_decode_neon_dit_49)
     ldrb w5, [x1, #3]
     sub x9, x5, #61
     mov x10, #61
@@ -1397,11 +1435,11 @@ Lvb64_decode_neon_dit_50:
     strb w9, [x0, #1]
     strb w17, [x0, #2]
     add x0, x0, #3
-Lvb64_decode_neon_dit_12:
-    b Lvb64_decode_neon_dit_10
-Lvb64_decode_neon_dit_9:
+LOCAL(vb64_decode_neon_dit_12):
+    b LOCAL(vb64_decode_neon_dit_10)
+LOCAL(vb64_decode_neon_dit_9):
     mov x6, #1
-Lvb64_decode_neon_dit_10:
+LOCAL(vb64_decode_neon_dit_10):
     ushr v26.16b, v25.16b, #7
     umaxv b26, v26.16b
     umov w7, v26.b[0]
@@ -1415,42 +1453,46 @@ Lvb64_decode_neon_dit_10:
     add x0, x0, x13
     orr x0, x0, x9
     cmp x4, #0
-    b.ne Lvb64_decode_neon_dit_523
+    b.ne LOCAL(vb64_decode_neon_dit_523)
 .inst 0xd503405f // msr DIT, #0
-    b Lvb64_decode_neon_dit_524
-Lvb64_decode_neon_dit_523:
-Lvb64_decode_neon_dit_524:
+    b LOCAL(vb64_decode_neon_dit_524)
+LOCAL(vb64_decode_neon_dit_523):
+LOCAL(vb64_decode_neon_dit_524):
     ret
 .p2align 4
-Lvb64_decode_neon_dit_13:
+LOCAL(vb64_decode_neon_dit_13):
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x3e, 0xff, 0xff, 0xff, 0x3f
 .byte 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .p2align 4
-Lvb64_decode_neon_dit_14:
+LOCAL(vb64_decode_neon_dit_14):
 .byte 0xff, 0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xa, 0xb, 0xc, 0xd, 0xe
 .byte 0xf, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0xff, 0xff, 0xff, 0xff, 0xff
 .byte 0xff, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28
 .byte 0x29, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x32, 0x33, 0xff, 0xff, 0xff, 0xff, 0xff
+SIZE(SYM(vb64_decode_neon_dit))
 
 .text
 .p2align 4
 .globl SYM(vb64url_encode_neon)
+HIDDEN(SYM(vb64url_encode_neon))
+TYPE(SYM(vb64url_encode_neon))
 SYM(vb64url_encode_neon):
+    hint #34 // bti c
     add x3, x0, #0
-    ldr q16, Lvb64url_encode_neon_1+0
-    ldr q17, Lvb64url_encode_neon_1+16
-    ldr q18, Lvb64url_encode_neon_1+32
-    ldr q19, Lvb64url_encode_neon_1+48
-    ldr q20, Lvb64url_encode_neon_2+0
-    ldr q21, Lvb64url_encode_neon_2+16
-    ldr q22, Lvb64url_encode_neon_2+32
-    ldr q23, Lvb64url_encode_neon_2+48
+    ldr q16, LOCAL(vb64url_encode_neon_1)+0
+    ldr q17, LOCAL(vb64url_encode_neon_1)+16
+    ldr q18, LOCAL(vb64url_encode_neon_1)+32
+    ldr q19, LOCAL(vb64url_encode_neon_1)+48
+    ldr q20, LOCAL(vb64url_encode_neon_2)+0
+    ldr q21, LOCAL(vb64url_encode_neon_2)+16
+    ldr q22, LOCAL(vb64url_encode_neon_2)+32
+    ldr q23, LOCAL(vb64url_encode_neon_2)+48
     movi v31.16b, #63
-    b Lvb64url_encode_neon_5
+    b LOCAL(vb64url_encode_neon_5)
 .p2align 4
-Lvb64url_encode_neon_4:
+LOCAL(vb64url_encode_neon_4):
     ld3 {v0.16b, v1.16b, v2.16b}, [x1], #48
     ushr v3.16b, v0.16b, #2
     shl v4.16b, v0.16b, #4
@@ -1468,12 +1510,12 @@ Lvb64url_encode_neon_4:
     tbl v27.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v6.16b
     st4 {v24.16b, v25.16b, v26.16b, v27.16b}, [x0], #64
     sub x2, x2, #48
-Lvb64url_encode_neon_5:
+LOCAL(vb64url_encode_neon_5):
     cmp x2, #48
-    b.hs Lvb64url_encode_neon_4
-    b Lvb64url_encode_neon_24
+    b.hs LOCAL(vb64url_encode_neon_4)
+    b LOCAL(vb64url_encode_neon_24)
 .p2align 4
-Lvb64url_encode_neon_23:
+LOCAL(vb64url_encode_neon_23):
     ldr q0, [x1]
     tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
     tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
@@ -1486,12 +1528,12 @@ Lvb64url_encode_neon_23:
     add x0, x0, #16
     add x1, x1, #12
     sub x2, x2, #12
-Lvb64url_encode_neon_24:
+LOCAL(vb64url_encode_neon_24):
     cmp x2, #16
-    b.hs Lvb64url_encode_neon_23
-    b Lvb64url_encode_neon_38
+    b.hs LOCAL(vb64url_encode_neon_23)
+    b LOCAL(vb64url_encode_neon_38)
 .p2align 4
-Lvb64url_encode_neon_37:
+LOCAL(vb64url_encode_neon_37):
     ldrb w5, [x1, #0]
     ldrb w6, [x1, #1]
     ldrb w7, [x1, #2]
@@ -1499,7 +1541,8 @@ Lvb64url_encode_neon_37:
     lsl x7, x7, #16
     orr x5, x5, x6
     orr x5, x5, x7
-    fmov s0, w5
+    movi v0.16b, #0
+    ins v0.s[0], w5
     tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
     tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
     ushl v4.16b, v4.16b, v22.16b
@@ -1507,18 +1550,19 @@ Lvb64url_encode_neon_37:
     orr v4.16b, v4.16b, v5.16b
     and v4.16b, v4.16b, v31.16b
     tbl v6.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v4.16b
-    fmov w8, s6
+    umov w8, v6.s[0]
     str w8, [x0, #0]
     add x0, x0, #4
     add x1, x1, #3
     sub x2, x2, #3
-Lvb64url_encode_neon_38:
+LOCAL(vb64url_encode_neon_38):
     cmp x2, #3
-    b.hs Lvb64url_encode_neon_37
+    b.hs LOCAL(vb64url_encode_neon_37)
     cmp x2, #1
-    b.ne Lvb64url_encode_neon_59
+    b.ne LOCAL(vb64url_encode_neon_59)
     ldrb w5, [x1, #0]
-    fmov s0, w5
+    movi v0.16b, #0
+    ins v0.s[0], w5
     tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
     tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
     ushl v4.16b, v4.16b, v22.16b
@@ -1526,18 +1570,19 @@ Lvb64url_encode_neon_38:
     orr v4.16b, v4.16b, v5.16b
     and v4.16b, v4.16b, v31.16b
     tbl v6.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v4.16b
-    fmov w8, s6
+    umov w8, v6.s[0]
     strh w8, [x0, #0]
     add x0, x0, #2
-    b Lvb64url_encode_neon_60
-Lvb64url_encode_neon_59:
+    b LOCAL(vb64url_encode_neon_60)
+LOCAL(vb64url_encode_neon_59):
     cmp x2, #2
-    b.ne Lvb64url_encode_neon_73
+    b.ne LOCAL(vb64url_encode_neon_73)
     ldrb w5, [x1, #0]
     ldrb w6, [x1, #1]
     lsl x6, x6, #8
     orr x5, x5, x6
-    fmov s0, w5
+    movi v0.16b, #0
+    ins v0.s[0], w5
     tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
     tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
     ushl v4.16b, v4.16b, v22.16b
@@ -1545,51 +1590,55 @@ Lvb64url_encode_neon_59:
     orr v4.16b, v4.16b, v5.16b
     and v4.16b, v4.16b, v31.16b
     tbl v6.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v4.16b
-    fmov w8, s6
+    umov w8, v6.s[0]
     strh w8, [x0, #0]
     lsr x8, x8, #16
     strb w8, [x0, #2]
     add x0, x0, #3
-    b Lvb64url_encode_neon_74
-Lvb64url_encode_neon_73:
-Lvb64url_encode_neon_74:
-Lvb64url_encode_neon_60:
+    b LOCAL(vb64url_encode_neon_74)
+LOCAL(vb64url_encode_neon_73):
+LOCAL(vb64url_encode_neon_74):
+LOCAL(vb64url_encode_neon_60):
     sub x0, x0, x3
     ret
 .p2align 4
-Lvb64url_encode_neon_1:
+LOCAL(vb64url_encode_neon_1):
 .byte 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x50
 .byte 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66
 .byte 0x67, 0x68, 0x69, 0x6a, 0x6b, 0x6c, 0x6d, 0x6e, 0x6f, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76
 .byte 0x77, 0x78, 0x79, 0x7a, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x2d, 0x5f
 .p2align 4
-Lvb64url_encode_neon_2:
+LOCAL(vb64url_encode_neon_2):
 .byte 0x0, 0x0, 0x1, 0x2, 0x3, 0x3, 0x4, 0x5, 0x6, 0x6, 0x7, 0x8, 0x9, 0x9, 0xa, 0xb
 .byte 0xff, 0x1, 0x2, 0xff, 0xff, 0x4, 0x5, 0xff, 0xff, 0x7, 0x8, 0xff, 0xff, 0xa, 0xb, 0xff
 .byte 0xfe, 0x4, 0x2, 0x0, 0xfe, 0x4, 0x2, 0x0, 0xfe, 0x4, 0x2, 0x0, 0xfe, 0x4, 0x2, 0x0
 .byte 0x0, 0xfc, 0xfa, 0x0, 0x0, 0xfc, 0xfa, 0x0, 0x0, 0xfc, 0xfa, 0x0, 0x0, 0xfc, 0xfa, 0x0
+SIZE(SYM(vb64url_encode_neon))
 
 .text
 .p2align 4
 .globl SYM(vb64url_decode_neon)
+HIDDEN(SYM(vb64url_decode_neon))
+TYPE(SYM(vb64url_decode_neon))
 SYM(vb64url_decode_neon):
+    hint #34 // bti c
     add x3, x0, #0
     mov x6, #0
     mov x12, #0
     mov x13, #0
     movi v25.16b, #0
-    ldr q16, Lvb64url_decode_neon_5+0
-    ldr q17, Lvb64url_decode_neon_5+16
-    ldr q18, Lvb64url_decode_neon_5+32
-    ldr q19, Lvb64url_decode_neon_5+48
-    ldr q20, Lvb64url_decode_neon_6+0
-    ldr q21, Lvb64url_decode_neon_6+16
-    ldr q22, Lvb64url_decode_neon_6+32
-    ldr q23, Lvb64url_decode_neon_6+48
+    ldr q16, LOCAL(vb64url_decode_neon_5)+0
+    ldr q17, LOCAL(vb64url_decode_neon_5)+16
+    ldr q18, LOCAL(vb64url_decode_neon_5)+32
+    ldr q19, LOCAL(vb64url_decode_neon_5)+48
+    ldr q20, LOCAL(vb64url_decode_neon_6)+0
+    ldr q21, LOCAL(vb64url_decode_neon_6)+16
+    ldr q22, LOCAL(vb64url_decode_neon_6)+32
+    ldr q23, LOCAL(vb64url_decode_neon_6)+48
     movi v24.16b, #64
-    b Lvb64url_decode_neon_9
+    b LOCAL(vb64url_decode_neon_9)
 .p2align 4
-Lvb64url_decode_neon_8:
+LOCAL(vb64url_decode_neon_8):
     ld4 {v0.16b, v1.16b, v2.16b, v3.16b}, [x1], #64
     tbl v4.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v0.16b
     sub v26.16b, v0.16b, v24.16b
@@ -1621,12 +1670,12 @@ Lvb64url_decode_neon_8:
     orr v2.16b, v2.16b, v7.16b
     st3 {v0.16b, v1.16b, v2.16b}, [x0], #48
     sub x2, x2, #64
-Lvb64url_decode_neon_9:
+LOCAL(vb64url_decode_neon_9):
     cmp x2, #64
-    b.hs Lvb64url_decode_neon_8
-    b Lvb64url_decode_neon_42
+    b.hs LOCAL(vb64url_decode_neon_8)
+    b LOCAL(vb64url_decode_neon_42)
 .p2align 4
-Lvb64url_decode_neon_41:
+LOCAL(vb64url_decode_neon_41):
     mov x17, #0
     ldrb w5, [x1, #0]
     mov x7, #0
@@ -1844,11 +1893,11 @@ Lvb64url_decode_neon_41:
     add x0, x0, #3
     add x1, x1, #4
     sub x2, x2, #4
-Lvb64url_decode_neon_42:
+LOCAL(vb64url_decode_neon_42):
     cmp x2, #4
-    b.hs Lvb64url_decode_neon_41
+    b.hs LOCAL(vb64url_decode_neon_41)
     cmp x2, #3
-    b.ne Lvb64url_decode_neon_260
+    b.ne LOCAL(vb64url_decode_neon_260)
     mov x17, #0
     ldrb w5, [x1, #0]
     mov x7, #0
@@ -2013,10 +2062,10 @@ Lvb64url_decode_neon_42:
     lsr x9, x17, #2
     strb w9, [x0, #1]
     add x0, x0, #2
-    b Lvb64url_decode_neon_261
-Lvb64url_decode_neon_260:
+    b LOCAL(vb64url_decode_neon_261)
+LOCAL(vb64url_decode_neon_260):
     cmp x2, #2
-    b.ne Lvb64url_decode_neon_426
+    b.ne LOCAL(vb64url_decode_neon_426)
     mov x17, #0
     ldrb w5, [x1, #0]
     mov x7, #0
@@ -2127,16 +2176,16 @@ Lvb64url_decode_neon_260:
     lsr x9, x17, #4
     strb w9, [x0, #0]
     add x0, x0, #1
-    b Lvb64url_decode_neon_427
-Lvb64url_decode_neon_426:
+    b LOCAL(vb64url_decode_neon_427)
+LOCAL(vb64url_decode_neon_426):
     cmp x2, #1
-    b.ne Lvb64url_decode_neon_538
+    b.ne LOCAL(vb64url_decode_neon_538)
     mov x6, #1
-    b Lvb64url_decode_neon_539
-Lvb64url_decode_neon_538:
-Lvb64url_decode_neon_539:
-Lvb64url_decode_neon_427:
-Lvb64url_decode_neon_261:
+    b LOCAL(vb64url_decode_neon_539)
+LOCAL(vb64url_decode_neon_538):
+LOCAL(vb64url_decode_neon_539):
+LOCAL(vb64url_decode_neon_427):
+LOCAL(vb64url_decode_neon_261):
     ushr v26.16b, v25.16b, #7
     umaxv b26, v26.16b
     umov w7, v26.b[0]
@@ -2151,44 +2200,48 @@ Lvb64url_decode_neon_261:
     orr x0, x0, x9
     ret
 .p2align 4
-Lvb64url_decode_neon_5:
+LOCAL(vb64url_decode_neon_5):
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x3e, 0xff, 0xff
 .byte 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .p2align 4
-Lvb64url_decode_neon_6:
+LOCAL(vb64url_decode_neon_6):
 .byte 0xff, 0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xa, 0xb, 0xc, 0xd, 0xe
 .byte 0xf, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0xff, 0xff, 0xff, 0xff, 0x3f
 .byte 0xff, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28
 .byte 0x29, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x32, 0x33, 0xff, 0xff, 0xff, 0xff, 0xff
+SIZE(SYM(vb64url_decode_neon))
 
 .text
 .p2align 4
 .globl SYM(vb64url_encode_neon_dit)
+HIDDEN(SYM(vb64url_encode_neon_dit))
+TYPE(SYM(vb64url_encode_neon_dit))
 SYM(vb64url_encode_neon_dit):
+    hint #34 // bti c
     mrs x4, S3_3_C4_C2_5
     cmp x4, #0
-    b.ne Lvb64url_encode_neon_dit_1
+    b.ne LOCAL(vb64url_encode_neon_dit_1)
 .inst 0xd503415f // msr DIT, #1
     dsb nsh
     isb
-    b Lvb64url_encode_neon_dit_2
-Lvb64url_encode_neon_dit_1:
-Lvb64url_encode_neon_dit_2:
+    b LOCAL(vb64url_encode_neon_dit_2)
+LOCAL(vb64url_encode_neon_dit_1):
+LOCAL(vb64url_encode_neon_dit_2):
     add x3, x0, #0
-    ldr q16, Lvb64url_encode_neon_dit_5+0
-    ldr q17, Lvb64url_encode_neon_dit_5+16
-    ldr q18, Lvb64url_encode_neon_dit_5+32
-    ldr q19, Lvb64url_encode_neon_dit_5+48
-    ldr q20, Lvb64url_encode_neon_dit_6+0
-    ldr q21, Lvb64url_encode_neon_dit_6+16
-    ldr q22, Lvb64url_encode_neon_dit_6+32
-    ldr q23, Lvb64url_encode_neon_dit_6+48
+    ldr q16, LOCAL(vb64url_encode_neon_dit_5)+0
+    ldr q17, LOCAL(vb64url_encode_neon_dit_5)+16
+    ldr q18, LOCAL(vb64url_encode_neon_dit_5)+32
+    ldr q19, LOCAL(vb64url_encode_neon_dit_5)+48
+    ldr q20, LOCAL(vb64url_encode_neon_dit_6)+0
+    ldr q21, LOCAL(vb64url_encode_neon_dit_6)+16
+    ldr q22, LOCAL(vb64url_encode_neon_dit_6)+32
+    ldr q23, LOCAL(vb64url_encode_neon_dit_6)+48
     movi v31.16b, #63
-    b Lvb64url_encode_neon_dit_9
+    b LOCAL(vb64url_encode_neon_dit_9)
 .p2align 4
-Lvb64url_encode_neon_dit_8:
+LOCAL(vb64url_encode_neon_dit_8):
     ld3 {v0.16b, v1.16b, v2.16b}, [x1], #48
     ushr v3.16b, v0.16b, #2
     shl v4.16b, v0.16b, #4
@@ -2206,12 +2259,12 @@ Lvb64url_encode_neon_dit_8:
     tbl v27.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v6.16b
     st4 {v24.16b, v25.16b, v26.16b, v27.16b}, [x0], #64
     sub x2, x2, #48
-Lvb64url_encode_neon_dit_9:
+LOCAL(vb64url_encode_neon_dit_9):
     cmp x2, #48
-    b.hs Lvb64url_encode_neon_dit_8
-    b Lvb64url_encode_neon_dit_28
+    b.hs LOCAL(vb64url_encode_neon_dit_8)
+    b LOCAL(vb64url_encode_neon_dit_28)
 .p2align 4
-Lvb64url_encode_neon_dit_27:
+LOCAL(vb64url_encode_neon_dit_27):
     ldr q0, [x1]
     tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
     tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
@@ -2224,12 +2277,12 @@ Lvb64url_encode_neon_dit_27:
     add x0, x0, #16
     add x1, x1, #12
     sub x2, x2, #12
-Lvb64url_encode_neon_dit_28:
+LOCAL(vb64url_encode_neon_dit_28):
     cmp x2, #16
-    b.hs Lvb64url_encode_neon_dit_27
-    b Lvb64url_encode_neon_dit_42
+    b.hs LOCAL(vb64url_encode_neon_dit_27)
+    b LOCAL(vb64url_encode_neon_dit_42)
 .p2align 4
-Lvb64url_encode_neon_dit_41:
+LOCAL(vb64url_encode_neon_dit_41):
     ldrb w5, [x1, #0]
     ldrb w6, [x1, #1]
     ldrb w7, [x1, #2]
@@ -2237,7 +2290,8 @@ Lvb64url_encode_neon_dit_41:
     lsl x7, x7, #16
     orr x5, x5, x6
     orr x5, x5, x7
-    fmov s0, w5
+    movi v0.16b, #0
+    ins v0.s[0], w5
     tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
     tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
     ushl v4.16b, v4.16b, v22.16b
@@ -2245,18 +2299,19 @@ Lvb64url_encode_neon_dit_41:
     orr v4.16b, v4.16b, v5.16b
     and v4.16b, v4.16b, v31.16b
     tbl v6.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v4.16b
-    fmov w8, s6
+    umov w8, v6.s[0]
     str w8, [x0, #0]
     add x0, x0, #4
     add x1, x1, #3
     sub x2, x2, #3
-Lvb64url_encode_neon_dit_42:
+LOCAL(vb64url_encode_neon_dit_42):
     cmp x2, #3
-    b.hs Lvb64url_encode_neon_dit_41
+    b.hs LOCAL(vb64url_encode_neon_dit_41)
     cmp x2, #1
-    b.ne Lvb64url_encode_neon_dit_63
+    b.ne LOCAL(vb64url_encode_neon_dit_63)
     ldrb w5, [x1, #0]
-    fmov s0, w5
+    movi v0.16b, #0
+    ins v0.s[0], w5
     tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
     tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
     ushl v4.16b, v4.16b, v22.16b
@@ -2264,18 +2319,19 @@ Lvb64url_encode_neon_dit_42:
     orr v4.16b, v4.16b, v5.16b
     and v4.16b, v4.16b, v31.16b
     tbl v6.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v4.16b
-    fmov w8, s6
+    umov w8, v6.s[0]
     strh w8, [x0, #0]
     add x0, x0, #2
-    b Lvb64url_encode_neon_dit_64
-Lvb64url_encode_neon_dit_63:
+    b LOCAL(vb64url_encode_neon_dit_64)
+LOCAL(vb64url_encode_neon_dit_63):
     cmp x2, #2
-    b.ne Lvb64url_encode_neon_dit_77
+    b.ne LOCAL(vb64url_encode_neon_dit_77)
     ldrb w5, [x1, #0]
     ldrb w6, [x1, #1]
     lsl x6, x6, #8
     orr x5, x5, x6
-    fmov s0, w5
+    movi v0.16b, #0
+    ins v0.s[0], w5
     tbl v4.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v20.16b
     tbl v5.16b, {v0.16b, v1.16b, v2.16b, v3.16b}, v21.16b
     ushl v4.16b, v4.16b, v22.16b
@@ -2283,66 +2339,70 @@ Lvb64url_encode_neon_dit_63:
     orr v4.16b, v4.16b, v5.16b
     and v4.16b, v4.16b, v31.16b
     tbl v6.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v4.16b
-    fmov w8, s6
+    umov w8, v6.s[0]
     strh w8, [x0, #0]
     lsr x8, x8, #16
     strb w8, [x0, #2]
     add x0, x0, #3
-    b Lvb64url_encode_neon_dit_78
-Lvb64url_encode_neon_dit_77:
-Lvb64url_encode_neon_dit_78:
-Lvb64url_encode_neon_dit_64:
+    b LOCAL(vb64url_encode_neon_dit_78)
+LOCAL(vb64url_encode_neon_dit_77):
+LOCAL(vb64url_encode_neon_dit_78):
+LOCAL(vb64url_encode_neon_dit_64):
     sub x0, x0, x3
     cmp x4, #0
-    b.ne Lvb64url_encode_neon_dit_97
+    b.ne LOCAL(vb64url_encode_neon_dit_97)
 .inst 0xd503405f // msr DIT, #0
-    b Lvb64url_encode_neon_dit_98
-Lvb64url_encode_neon_dit_97:
-Lvb64url_encode_neon_dit_98:
+    b LOCAL(vb64url_encode_neon_dit_98)
+LOCAL(vb64url_encode_neon_dit_97):
+LOCAL(vb64url_encode_neon_dit_98):
     ret
 .p2align 4
-Lvb64url_encode_neon_dit_5:
+LOCAL(vb64url_encode_neon_dit_5):
 .byte 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x50
 .byte 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66
 .byte 0x67, 0x68, 0x69, 0x6a, 0x6b, 0x6c, 0x6d, 0x6e, 0x6f, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76
 .byte 0x77, 0x78, 0x79, 0x7a, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x2d, 0x5f
 .p2align 4
-Lvb64url_encode_neon_dit_6:
+LOCAL(vb64url_encode_neon_dit_6):
 .byte 0x0, 0x0, 0x1, 0x2, 0x3, 0x3, 0x4, 0x5, 0x6, 0x6, 0x7, 0x8, 0x9, 0x9, 0xa, 0xb
 .byte 0xff, 0x1, 0x2, 0xff, 0xff, 0x4, 0x5, 0xff, 0xff, 0x7, 0x8, 0xff, 0xff, 0xa, 0xb, 0xff
 .byte 0xfe, 0x4, 0x2, 0x0, 0xfe, 0x4, 0x2, 0x0, 0xfe, 0x4, 0x2, 0x0, 0xfe, 0x4, 0x2, 0x0
 .byte 0x0, 0xfc, 0xfa, 0x0, 0x0, 0xfc, 0xfa, 0x0, 0x0, 0xfc, 0xfa, 0x0, 0x0, 0xfc, 0xfa, 0x0
+SIZE(SYM(vb64url_encode_neon_dit))
 
 .text
 .p2align 4
 .globl SYM(vb64url_decode_neon_dit)
+HIDDEN(SYM(vb64url_decode_neon_dit))
+TYPE(SYM(vb64url_decode_neon_dit))
 SYM(vb64url_decode_neon_dit):
+    hint #34 // bti c
     mrs x4, S3_3_C4_C2_5
     cmp x4, #0
-    b.ne Lvb64url_decode_neon_dit_1
+    b.ne LOCAL(vb64url_decode_neon_dit_1)
 .inst 0xd503415f // msr DIT, #1
     dsb nsh
     isb
-    b Lvb64url_decode_neon_dit_2
-Lvb64url_decode_neon_dit_1:
-Lvb64url_decode_neon_dit_2:
+    b LOCAL(vb64url_decode_neon_dit_2)
+LOCAL(vb64url_decode_neon_dit_1):
+LOCAL(vb64url_decode_neon_dit_2):
     add x3, x0, #0
     mov x6, #0
     mov x12, #0
     mov x13, #0
     movi v25.16b, #0
-    ldr q16, Lvb64url_decode_neon_dit_9+0
-    ldr q17, Lvb64url_decode_neon_dit_9+16
-    ldr q18, Lvb64url_decode_neon_dit_9+32
-    ldr q19, Lvb64url_decode_neon_dit_9+48
-    ldr q20, Lvb64url_decode_neon_dit_10+0
-    ldr q21, Lvb64url_decode_neon_dit_10+16
-    ldr q22, Lvb64url_decode_neon_dit_10+32
-    ldr q23, Lvb64url_decode_neon_dit_10+48
+    ldr q16, LOCAL(vb64url_decode_neon_dit_9)+0
+    ldr q17, LOCAL(vb64url_decode_neon_dit_9)+16
+    ldr q18, LOCAL(vb64url_decode_neon_dit_9)+32
+    ldr q19, LOCAL(vb64url_decode_neon_dit_9)+48
+    ldr q20, LOCAL(vb64url_decode_neon_dit_10)+0
+    ldr q21, LOCAL(vb64url_decode_neon_dit_10)+16
+    ldr q22, LOCAL(vb64url_decode_neon_dit_10)+32
+    ldr q23, LOCAL(vb64url_decode_neon_dit_10)+48
     movi v24.16b, #64
-    b Lvb64url_decode_neon_dit_13
+    b LOCAL(vb64url_decode_neon_dit_13)
 .p2align 4
-Lvb64url_decode_neon_dit_12:
+LOCAL(vb64url_decode_neon_dit_12):
     ld4 {v0.16b, v1.16b, v2.16b, v3.16b}, [x1], #64
     tbl v4.16b, {v16.16b, v17.16b, v18.16b, v19.16b}, v0.16b
     sub v26.16b, v0.16b, v24.16b
@@ -2374,12 +2434,12 @@ Lvb64url_decode_neon_dit_12:
     orr v2.16b, v2.16b, v7.16b
     st3 {v0.16b, v1.16b, v2.16b}, [x0], #48
     sub x2, x2, #64
-Lvb64url_decode_neon_dit_13:
+LOCAL(vb64url_decode_neon_dit_13):
     cmp x2, #64
-    b.hs Lvb64url_decode_neon_dit_12
-    b Lvb64url_decode_neon_dit_46
+    b.hs LOCAL(vb64url_decode_neon_dit_12)
+    b LOCAL(vb64url_decode_neon_dit_46)
 .p2align 4
-Lvb64url_decode_neon_dit_45:
+LOCAL(vb64url_decode_neon_dit_45):
     mov x17, #0
     ldrb w5, [x1, #0]
     mov x7, #0
@@ -2597,11 +2657,11 @@ Lvb64url_decode_neon_dit_45:
     add x0, x0, #3
     add x1, x1, #4
     sub x2, x2, #4
-Lvb64url_decode_neon_dit_46:
+LOCAL(vb64url_decode_neon_dit_46):
     cmp x2, #4
-    b.hs Lvb64url_decode_neon_dit_45
+    b.hs LOCAL(vb64url_decode_neon_dit_45)
     cmp x2, #3
-    b.ne Lvb64url_decode_neon_dit_264
+    b.ne LOCAL(vb64url_decode_neon_dit_264)
     mov x17, #0
     ldrb w5, [x1, #0]
     mov x7, #0
@@ -2766,10 +2826,10 @@ Lvb64url_decode_neon_dit_46:
     lsr x9, x17, #2
     strb w9, [x0, #1]
     add x0, x0, #2
-    b Lvb64url_decode_neon_dit_265
-Lvb64url_decode_neon_dit_264:
+    b LOCAL(vb64url_decode_neon_dit_265)
+LOCAL(vb64url_decode_neon_dit_264):
     cmp x2, #2
-    b.ne Lvb64url_decode_neon_dit_430
+    b.ne LOCAL(vb64url_decode_neon_dit_430)
     mov x17, #0
     ldrb w5, [x1, #0]
     mov x7, #0
@@ -2880,16 +2940,16 @@ Lvb64url_decode_neon_dit_264:
     lsr x9, x17, #4
     strb w9, [x0, #0]
     add x0, x0, #1
-    b Lvb64url_decode_neon_dit_431
-Lvb64url_decode_neon_dit_430:
+    b LOCAL(vb64url_decode_neon_dit_431)
+LOCAL(vb64url_decode_neon_dit_430):
     cmp x2, #1
-    b.ne Lvb64url_decode_neon_dit_542
+    b.ne LOCAL(vb64url_decode_neon_dit_542)
     mov x6, #1
-    b Lvb64url_decode_neon_dit_543
-Lvb64url_decode_neon_dit_542:
-Lvb64url_decode_neon_dit_543:
-Lvb64url_decode_neon_dit_431:
-Lvb64url_decode_neon_dit_265:
+    b LOCAL(vb64url_decode_neon_dit_543)
+LOCAL(vb64url_decode_neon_dit_542):
+LOCAL(vb64url_decode_neon_dit_543):
+LOCAL(vb64url_decode_neon_dit_431):
+LOCAL(vb64url_decode_neon_dit_265):
     ushr v26.16b, v25.16b, #7
     umaxv b26, v26.16b
     umov w7, v26.b[0]
@@ -2903,26 +2963,48 @@ Lvb64url_decode_neon_dit_265:
     add x0, x0, x13
     orr x0, x0, x9
     cmp x4, #0
-    b.ne Lvb64url_decode_neon_dit_557
+    b.ne LOCAL(vb64url_decode_neon_dit_557)
 .inst 0xd503405f // msr DIT, #0
-    b Lvb64url_decode_neon_dit_558
-Lvb64url_decode_neon_dit_557:
-Lvb64url_decode_neon_dit_558:
+    b LOCAL(vb64url_decode_neon_dit_558)
+LOCAL(vb64url_decode_neon_dit_557):
+LOCAL(vb64url_decode_neon_dit_558):
     ret
 .p2align 4
-Lvb64url_decode_neon_dit_9:
+LOCAL(vb64url_decode_neon_dit_9):
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .byte 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x3e, 0xff, 0xff
 .byte 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 .p2align 4
-Lvb64url_decode_neon_dit_10:
+LOCAL(vb64url_decode_neon_dit_10):
 .byte 0xff, 0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xa, 0xb, 0xc, 0xd, 0xe
 .byte 0xf, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0xff, 0xff, 0xff, 0xff, 0x3f
 .byte 0xff, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28
 .byte 0x29, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x32, 0x33, 0xff, 0xff, 0xff, 0xff, 0xff
+SIZE(SYM(vb64url_decode_neon_dit))
 
-#if defined(__linux__) && defined(__ELF__)
+#endif
+#ifdef __ELF__
+#if defined(__aarch64__)
+.section .note.gnu.property,"a",%note
+.p2align 3
+.long 4, 16, 5
+.asciz "GNU"
+.long 0xc0000000, 4, 3, 0
+#elif defined(__x86_64__)
+.section .note.gnu.property,"a",%note
+.p2align 3
+.long 4, 16, 5
+.asciz "GNU"
+.long 0xc0000002, 4, 3, 0
+#elif defined(__i386__)
+.section .note.gnu.property,"a",%note
+.p2align 2
+.long 4, 12, 5
+.asciz "GNU"
+.long 0xc0000002, 4, 3
+#endif
+#ifdef __linux__
 .section .note.GNU-stack,"",%progbits
 #endif
 #endif

@@ -1,6 +1,7 @@
 import VB64.Arm.Safety
 import VB64.Arm.EncodeMain
 import VB64.Arm.DecodeRaw
+import VB64.Access
 
 /-!
 # AArch64: running under PSTATE.DIT
@@ -10,10 +11,12 @@ it back off only if it was off at entry. A caller that already runs with DIT
 on pays for one `mrs` and two not-taken branches; otherwise the two DIT writes
 are the cost.
 
-* `withDit_exec`: `p` runs from the entry state with DIT on (`ditEntry`), `p`
-  itself never writes DIT or x4 (`keepsDit`), so every instruction of `p`
-  executes with DIT on; DIT is restored on return; the trace is `p`'s trace
-  between two branches on the caller's DIT setting.
+* `withDit_exec`: `p` runs from the entry state with DIT on (`ditEntry`), DIT
+  is restored on return, and the trace is `p`'s trace between two branches on
+  the caller's DIT setting.
+* `withDit_checked`: in every run, each instruction other than the wrapper's own
+  DIT reads and writes starts with DIT on (`underDit`). `p` never writes DIT or
+  x4 (`keepsDit`).
 * `*Dit_correct`, `*Dit_ct`, `*Dit_abi`, `*Dit_dit` for all four routines.
 -/
 
@@ -102,6 +105,49 @@ theorem withDit_exec (p : P) (hp : isa.progAll keepsDit p = true) {s s' : State}
   · simp [Isa.blockLeak, isa, leak, ht]
   · simp [Isa.blockLeak, isa, leak, ht]
 
+/-- Only instructions that read or write DIT itself may start with DIT off. -/
+def underDit (i : Instr) (s : State) : Prop :=
+  s.dit = true ∨ match i with | .mrsDit _ | .ditSet _ => True | _ => False
+
+theorem keepsDit_checked (p : P) (hp : isa.progAll keepsDit p = true) :
+    isa.Triple underDit (fun s : State => s.dit = true) p (fun s : State => s.dit = true) := by
+  open VB64.Isa in
+  induction p with
+  | block is =>
+    apply Triple.block
+    intro s h
+    induction is generalizing s with
+    | nil => exact ⟨trivial, h⟩
+    | cons i is ih =>
+      simp only [progAll, List.all_cons, Bool.and_eq_true] at hp
+      have hd : (step i s).dit = true := by
+        have := keepsDit_sound i hp.1 s
+        simp only [Prod.mk.injEq] at this; rw [this.2]; exact h
+      obtain ⟨a, b⟩ := ih (by simpa [progAll] using hp.2) (step i s) hd
+      exact ⟨⟨Or.inl h, a⟩, b⟩
+  | seq p q ihp ihq => simp only [progAll, Bool.and_eq_true] at hp; exact Triple.seq (ihp hp.1) (ihq hp.2)
+  | ite c p q ihp ihq =>
+    simp only [progAll, Bool.and_eq_true] at hp
+    exact Triple.branch (Triple.pre (ihp hp.1) fun _ h => h.1) (Triple.pre (ihq hp.2) fun _ h => h.1)
+  | «while» c p ih => exact Triple.loop (Triple.pre (ih (by simpa [progAll] using hp)) fun _ h => h.1)
+
+theorem withDit_checked (p : P) (hp : isa.progAll keepsDit p = true) {s s' : State} {t : List Obs}
+    (e : isa.Exec (withDit p) s s' t) : isa.Checked underDit (withDit p) s s' t ∧ s'.dit = s.dit := by
+  open VB64.Isa in
+  have T : isa.Triple underDit (fun _ => True) (withDit p) (fun _ => True) := by
+    refine Triple.seq (Q := fun s : State => s.x 4 = ditBits s.dit) (Triple.block fun s _ => ⟨⟨Or.inr trivial, trivial⟩, by
+      simp [Isa.runBlock, step, State.setX, ditBits]⟩) ?_
+    refine Triple.seq (Q := fun s : State => s.dit = true) (Triple.branch ?_ ?_) ?_
+    · exact Triple.block fun s _ => ⟨⟨Or.inr trivial, trivial⟩, rfl⟩
+    · refine Triple.block fun s h => ⟨trivial, ?_⟩
+      have := test_dit h.1; rw [h.2] at this
+      show s.dit = true
+      simpa using this.symm
+    refine Triple.seq (keepsDit_checked p hp) (Triple.branch ?_ ?_)
+    · exact Triple.block fun s _ => ⟨⟨Or.inr trivial, trivial⟩, trivial⟩
+    · exact Triple.block fun s _ => ⟨trivial, trivial⟩
+  exact ⟨(T e trivial).1, (withDit_exec p hp e).1⟩
+
 theorem withDit_correct (p : P) (s₀ : State) (Q : State → Prop) (hQ : ∀ s b, Q s → Q { s with dit := b })
     (hp : isa.Terminates p (ditEntry s₀) Q) : isa.Terminates (withDit p) s₀ Q := by
   apply Isa.seq_rule (· = isa.runBlock [mrsDit 4] s₀) (Isa.block_rule rfl)
@@ -147,12 +193,9 @@ theorem encodeDit_correct (s₀ : State) (hp : EncPre true s₀) :
       s'.mem = s₀.mem.write (s₀.x 0) (VB64.encode (s₀.mem.read (s₀.x 1) (s₀.x 2).toNat))) :=
   withDit_correct encode s₀ _ (fun _ _ h => h) (encode_correct (ditEntry s₀) ⟨hp.src, hp.dst, hp.disj⟩)
 
-/-- `encode` runs from the caller's state with DIT on, never writes DIT itself
-    (`encode_keepsDit`), and leaves DIT as the caller had it. -/
+/-- Every instruction of `encode` runs with DIT on, and the caller's DIT is restored. -/
 theorem encodeDit_dit {s s' t} (e : isa.Exec encodeDit s s' t) :
-    s'.dit = s.dit ∧ ∃ s₂ t₁, isa.Exec encode (ditEntry s) s₂ t₁ := by
-  obtain ⟨h, s₂, t₁, e', -⟩ := withDit_exec encode encode_keepsDit e
-  exact ⟨h, s₂, t₁, e'⟩
+    isa.Checked underDit encodeDit s s' t ∧ s'.dit = s.dit := withDit_checked encode encode_keepsDit e
 
 /-- The trace depends only on x0..x2 and on whether the caller had DIT on. -/
 theorem encodeDit_ct {s₁ s₂ s₁' s₂' t₁ t₂}
@@ -170,12 +213,9 @@ theorem encodeRawDit_correct (s₀ : State) (hp : EncPre false s₀) :
       s'.mem = s₀.mem.write (s₀.x 0) (VB64.encodeRaw (s₀.mem.read (s₀.x 1) (s₀.x 2).toNat))) :=
   withDit_correct encodeRaw s₀ _ (fun _ _ h => h) (encodeRaw_correct (ditEntry s₀) ⟨hp.src, hp.dst, hp.disj⟩)
 
-/-- `encodeRaw` runs from the caller's state with DIT on, never writes DIT itself
-    (`encodeRaw_keepsDit`), and leaves DIT as the caller had it. -/
+/-- Every instruction of `encodeRaw` runs with DIT on, and the caller's DIT is restored. -/
 theorem encodeRawDit_dit {s s' t} (e : isa.Exec encodeRawDit s s' t) :
-    s'.dit = s.dit ∧ ∃ s₂ t₁, isa.Exec encodeRaw (ditEntry s) s₂ t₁ := by
-  obtain ⟨h, s₂, t₁, e', -⟩ := withDit_exec encodeRaw encodeRaw_keepsDit e
-  exact ⟨h, s₂, t₁, e'⟩
+    isa.Checked underDit encodeRawDit s s' t ∧ s'.dit = s.dit := withDit_checked encodeRaw encodeRaw_keepsDit e
 
 /-- The trace depends only on x0..x2 and on whether the caller had DIT on. -/
 theorem encodeRawDit_ct {s₁ s₂ s₁' s₂' t₁ t₂}
@@ -195,12 +235,9 @@ theorem decodeDit_correct (s₀ : State) (hp : DecPre true s₀) :
         | none => s'.x 0 = BitVec.allOnes 64) :=
   withDit_correct decode s₀ _ (fun _ _ h => h) (decode_correct (ditEntry s₀) ⟨hp.src, hp.dst, hp.disj⟩)
 
-/-- `decode` runs from the caller's state with DIT on, never writes DIT itself
-    (`decode_keepsDit`), and leaves DIT as the caller had it. -/
+/-- Every instruction of `decode` runs with DIT on, and the caller's DIT is restored. -/
 theorem decodeDit_dit {s s' t} (e : isa.Exec decodeDit s s' t) :
-    s'.dit = s.dit ∧ ∃ s₂ t₁, isa.Exec decode (ditEntry s) s₂ t₁ := by
-  obtain ⟨h, s₂, t₁, e', -⟩ := withDit_exec decode decode_keepsDit e
-  exact ⟨h, s₂, t₁, e'⟩
+    isa.Checked underDit decodeDit s s' t ∧ s'.dit = s.dit := withDit_checked decode decode_keepsDit e
 
 /-- The trace depends only on x0..x2 and on whether the caller had DIT on. -/
 theorem decodeDit_ct {s₁ s₂ s₁' s₂' t₁ t₂}
@@ -220,12 +257,9 @@ theorem decodeRawDit_correct (s₀ : State) (hp : DecPre false s₀) :
         | none => s'.x 0 = BitVec.allOnes 64) :=
   withDit_correct decodeRaw s₀ _ (fun _ _ h => h) (decodeRaw_correct (ditEntry s₀) ⟨hp.src, hp.dst, hp.disj⟩)
 
-/-- `decodeRaw` runs from the caller's state with DIT on, never writes DIT itself
-    (`decodeRaw_keepsDit`), and leaves DIT as the caller had it. -/
+/-- Every instruction of `decodeRaw` runs with DIT on, and the caller's DIT is restored. -/
 theorem decodeRawDit_dit {s s' t} (e : isa.Exec decodeRawDit s s' t) :
-    s'.dit = s.dit ∧ ∃ s₂ t₁, isa.Exec decodeRaw (ditEntry s) s₂ t₁ := by
-  obtain ⟨h, s₂, t₁, e', -⟩ := withDit_exec decodeRaw decodeRaw_keepsDit e
-  exact ⟨h, s₂, t₁, e'⟩
+    isa.Checked underDit decodeRawDit s s' t ∧ s'.dit = s.dit := withDit_checked decodeRaw decodeRaw_keepsDit e
 
 /-- The trace depends only on x0..x2 and on whether the caller had DIT on. -/
 theorem decodeRawDit_ct {s₁ s₂ s₁' s₂' t₁ t₂}

@@ -69,3 +69,7 @@ import VB64.Wasm.DecodeProof
 import VB64.Wasm.DecodeMain
 import VB64.Wasm.Memory
 import VB64.Regression
+import VB64.Rfc
+import VB64.Routines
+import VB64.Encodable
+import VB64.Audit

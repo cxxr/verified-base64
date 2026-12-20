@@ -249,7 +249,7 @@ theorem raw_finish {s₀ s s' : State} {j : Nat} {W t w out : List Byte} {ok : B
           generalize BitVec.ofNat 32 (j / 4 * 3) = a
           generalize BitVec.ofNat 32 w.length = b
           generalize s₀.r 0 = d
-          bv_decide
+          grind
 
 theorem read3 (s : State) : s.mem.read (s.r 1) 3 = [mc s 0, mc s 1, mc s 2] := by
   simp [Mem32.read, List.ofFn_succ, mc]
@@ -259,9 +259,9 @@ theorem read1 (s : State) : s.mem.read (s.r 1) 1 = [mc s 0] := by
   simp [Mem32.read, List.ofFn_succ, mc]
 
 /-- Functional correctness of the unpadded decoders, `vb64url_decode_armv7_neon`
-    with the URL-safe alphabet. The contract is that of `decodeArmv7_correct`,
+    with the URL-safe alphabet. The contract is that of `decode_correct`,
     but the capacity is now exactly the length that valid input decodes to. -/
-theorem decodeRawArmv7_correct (s₀ : State) (hp : DecPre false s₀) :
+theorem decodeRaw_correct (s₀ : State) (hp : DecPre false s₀) :
     isa.Terminates decodeRaw s₀ (fun s' =>
       ∃ W : List Byte, W.length ≤ decCap false (s₀.r 2).toNat ∧ s'.mem = s₀.mem.write (s₀.r 0) W ∧
         match VB64.decodeRaw (s₀.mem.read (s₀.r 1) (s₀.r 2).toNat) with

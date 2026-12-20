@@ -495,7 +495,7 @@ theorem tail_finish {pad : Bool} {r : Nat} {s₀ s s' : State} {j len : Nat} {W 
           generalize BitVec.ofNat 32 (j / 4 * 3) = a
           generalize BitVec.ofNat 32 len = b
           generalize s₀.r 0 = d; generalize s'.r 8 = e; generalize s'.r 9 = f
-          bv_decide
+          grind
 
 theorem any_iff (v : V) : (List.finRange 16).any (fun i => v i != 0) = true ↔ ∃ i, v i ≠ 0 := by
   simp [List.any_eq_true, List.mem_finRange]

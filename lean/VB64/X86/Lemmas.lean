@@ -63,7 +63,7 @@ macro "rsimp" : tactic => `(tactic|
 
 def writesX : Instr → Option X
   | .movq d _ | .xconst d _ | .movdqa d _ | .loadu d _ _ | .pshufb d _ | .pand d _ | .por d _
-  | .pxor d _ | .paddb d _ | .psubb d _ | .psubusb d _ | .pcmpeqb d _ | .pcmpgtb d _
+  | .pxor d _ | .paddb d _ | .psubusb d _ | .pcmpeqb d _ | .pcmpgtb d _
   | .pmulhuw d _ | .pmullw d _ | .pmaddubsw d _ | .pmaddwd d _ | .psrld d _ | .psrldq d _
   | .v256 _ d _ | .vconst d _ | .vloadx d _ _ | .vextract d _ => some d
   | _ => none

@@ -3,9 +3,10 @@ import VB64.Arm32.Memory
 import VB64.X86.Memory
 import VB64.X86_32.Memory
 import VB64.Wasm.Memory
+import VB64.Encodable
 
-/-! Negative controls for per-instruction safety. The synthetic programs
-below are proof fixtures only and are never emitted. -/
+/-! Negative controls: programs that the theorems must reject. The synthetic
+programs below are proof fixtures only and are never emitted. -/
 
 namespace VB64.Arm.Regression
 open Instr Access
@@ -133,6 +134,40 @@ example : ¬ access.allowed (access.buffers one (encCap true)) (.strb 5 1 0)
   change ¬ (8192 ≤ 4097 ∧ _)
   exact fun h => (by decide : ¬ 8192 ≤ 4097) h.1
 
+-- Broken DIT wrappers: one never turns DIT on, one turns it on after the work.
+-- Both keep the result, the trace and the caller's DIT, so only `underDit`
+-- tells them from `withDit`.
+def ditNever (p : P) : P := .seq (.block [mrsDit 4]) (.seq p ditOff)
+def ditLate (p : P) : P := .seq (.block [mrsDit 4]) (.seq p (.seq ditOn ditOff))
+
+theorem checked_left {g : Instr → State → Prop} {p q : P} {s u t} (c : isa.Checked g (.seq p q) s u t) :
+    ∃ u' t', isa.Checked g p s u' t' := by cases c with | seq a _ => exact ⟨_, _, a⟩
+
+theorem checked_head {g : Instr → State → Prop} {i is} {s u : State} {t}
+    (c : isa.Checked g (.block (i :: is)) s u t) : g i s := by cases c with | block ok => exact ok.1
+
+theorem encode_needs_dit {s u : State} {t} (h : s.dit = false) : ¬ isa.Checked underDit encode s u t := by
+  intro c
+  obtain ⟨_, _, c⟩ := checked_left c
+  obtain ⟨_, _, c⟩ := checked_left c
+  exact (checked_head c).elim (by simp [h]) id
+
+theorem decode_needs_dit {s u : State} {t} (h : s.dit = false) : ¬ isa.Checked underDit decode s u t := by
+  intro c
+  obtain ⟨_, _, c⟩ := checked_left c
+  obtain ⟨_, _, c⟩ := checked_left c
+  exact (checked_head c).elim (by simp [h]) id
+
+theorem wrapper_rejected {p rest : P} (hp : ∀ {s u : State} {t}, s.dit = false → ¬ isa.Checked underDit p s u t)
+    {u t} : ¬ isa.Checked underDit (.seq (.block [mrsDit 4]) (.seq p rest)) one u t := by
+  intro c
+  cases c with | seq a b => cases a with | block => cases b with | seq c _ => exact hp rfl c
+
+example {u t} : ¬ isa.Checked underDit (ditNever encode) one u t := wrapper_rejected encode_needs_dit
+example {u t} : ¬ isa.Checked underDit (ditLate encode) one u t := wrapper_rejected encode_needs_dit
+example {u t} : ¬ isa.Checked underDit (ditNever decode) one u t := wrapper_rejected decode_needs_dit
+example {u t} : ¬ isa.Checked underDit (ditLate decode) one u t := wrapper_rejected decode_needs_dit
+
 -- 12 consumed, 16 touched. The real guard is 16.
 example : access.verify 0 0 true ⟨0,0,0,0⟩ ⟨12,16,12,0⟩ encVec12 = false := by decide +kernel
 example : access.canAccess 0 0 true ⟨0,0,0,0⟩ (.vtable 16 4 [0]) = false := by decide
@@ -232,6 +267,14 @@ theorem i686_safe (s : X86_32.State) (tbls : List (List Byte)) (hp : X86_32.DecP
 theorem wasm_safe (s : Wasm.State) (hp : Wasm.DecPre true s) :
     (s.r 2).toNat / 4 * 3 < 2^31 :=
   cap_bound (s.r 1).toNat (s.r 0).toNat _ _ hp.src hp.dst hp.disj
+
+-- Operands that the model allows and the hardware does not have.
+example : Arm.encodable (.lsli 0 0 64) = false := by decide
+example : Arm32.encodable (.vshl 0 0 8) = false := by decide
+example : Arm32.encodable (.addi 15 0 0) = false := by decide
+example : X86.encodable (.shli 0 64) = false := by decide
+example : X86_32.encodable (.stb 0 0 X86_32.esp) = false := by decide
+example : Wasm.encodable (.vshr 0 0 8) = false := by decide
 
 -- A checked encoded-length helper can reject before performing n + 2.
 theorem enc_fit (n limit : Nat) : (n+2)/3*4 ≤ limit ↔ n ≤ (limit/4)*3 := by omega

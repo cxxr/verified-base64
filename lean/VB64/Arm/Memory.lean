@@ -22,7 +22,7 @@ def footprint : Instr → Ref Reg
   | .ldrq _ n => .read n 0 16
   | .strq _ n => .write n 0 16
   | .vtable _ k bs => .literal bs.length (16*k)
-  | .movz .. | .addi .. | .subi .. | .add .. | .sub .. | .and .. | .orr .. | .eor ..
+  | .movz .. | .addi .. | .subi .. | .add .. | .sub .. | .and .. | .orr ..
   | .bic .. | .orn .. | .lsli .. | .lsri .. | .asri .. | .andm .. | .movi .. | .ushr ..
   | .shl .. | .vand .. | .vorr .. | .vsub .. | .tbl4 .. | .tbx4 .. | .umaxv .. | .umov ..
   | .ushl .. | .insw .. | .umovw .. | .mrsDit .. | .ditSet .. => .none

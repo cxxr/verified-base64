@@ -23,7 +23,7 @@ def footprint : Instr → Ref Reg
   | .xconst _ bs | .vconst _ bs => .literal bs.length 16
   | .mov .. | .movi .. | .add .. | .sub .. | .and .. | .or .. | .xor .. | .not ..
   | .addi .. | .subi .. | .andi .. | .shli .. | .shri .. | .sari .. | .movq ..
-  | .movdqa .. | .pshufb .. | .pand .. | .por .. | .pxor .. | .paddb .. | .psubb ..
+  | .movdqa .. | .pshufb .. | .pand .. | .por .. | .pxor .. | .paddb ..
   | .psubusb .. | .pcmpeqb .. | .pcmpgtb .. | .pmulhuw .. | .pmullw .. | .pmaddubsw ..
   | .pmaddwd .. | .psrld .. | .psrldq .. | .pmovmskb .. | .v256 .. | .vextract ..
   | .vzeroupper => .none

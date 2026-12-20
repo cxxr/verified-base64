@@ -222,7 +222,7 @@ theorem raw_finish {s₀ s s' : State} {j : Nat} {W t out : List Byte} {ok : Boo
           generalize BitVec.ofNat 64 (j / 4 * 3) = a
           generalize BitVec.ofNat 64 out.length = b
           generalize s₀.r rdi = d
-          bv_decide
+          grind
 
 theorem read3 (s : State) : s.mem.read (s.r rsi) 3 = [dchr s 0, dchr s 1, dchr s 2] := by
   simp [Mem.read, List.ofFn_succ, dchr]

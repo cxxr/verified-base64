@@ -299,7 +299,7 @@ theorem last_finish {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre t
           generalize BitVec.ofNat 64 (j / 4 * 3) = a
           generalize lastP3 (chr s 3) = p; generalize lastP2 (chr s 2) (chr s 3) = q
           generalize s₀.x 0 = d
-          bv_decide
+          grind
 
 /-! ## The epilogue -/
 

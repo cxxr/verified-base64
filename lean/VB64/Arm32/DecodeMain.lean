@@ -264,7 +264,7 @@ theorem last_finish {s₀ s s' : State} {j : Nat} {W : List Byte} (hp : DecPre t
           generalize BitVec.ofNat 32 (j / 4 * 3) = a
           generalize (lp3 (mc s 3)).signExtend 32 = p; generalize (lp2 (mc s 2) (mc s 3)).signExtend 32 = q
           generalize s₀.r 0 = d
-          bv_decide
+          grind
 
 /-! ## The epilogue -/
 
@@ -393,7 +393,7 @@ theorem laneSetup_inv {s₀ s : State} {j r : Nat} {W : List Byte} (hI : DecInv 
     only within the destination's capacity `decCap true n`; on valid input it writes
     the spec's decoding at dst and returns its length; on invalid input
     (`VB64.decode` gives `none`) it returns all ones (-1). -/
-theorem decodeArmv7_correct (s₀ : State) (hp : DecPre true s₀) :
+theorem decode_correct (s₀ : State) (hp : DecPre true s₀) :
     isa.Terminates decode s₀ (fun s' =>
       ∃ W : List Byte, W.length ≤ decCap true (s₀.r 2).toNat ∧ s'.mem = s₀.mem.write (s₀.r 0) W ∧
         match VB64.decode (s₀.mem.read (s₀.r 1) (s₀.r 2).toNat) with
