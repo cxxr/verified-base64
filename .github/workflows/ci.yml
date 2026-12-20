@@ -74,8 +74,8 @@ jobs:
       - name: Test the slower x86-64 paths
         if: runner.arch == 'X64'
         run: |
-          VB64_FORCE_SSSE3=1 build/x86_64/test
-          VB64_FORCE_SCALAR=1 build/x86_64/test
+          VB64_FORCE_SSSE3=1 VB64_EXPECT_IMPL=x86_64-ssse3 build/x86_64/test
+          VB64_FORCE_SCALAR=1 VB64_EXPECT_IMPL=x86_64-scalar build/x86_64/test
       - run: make test-tsan
         if: runner.os == 'macOS'
       - run: make go-test
@@ -95,11 +95,11 @@ jobs:
         include:
           - os: windows-2025
             msystem: UCRT64
-            packages: make mingw-w64-ucrt-x86_64-gcc
+            packages: make diffutils mingw-w64-ucrt-x86_64-gcc
             target: ARCH=x86_64 CC=gcc
           - os: windows-11-arm
             msystem: CLANGARM64
-            packages: make mingw-w64-clang-aarch64-clang
+            packages: make diffutils mingw-w64-clang-aarch64-clang
             target: ARCH=aarch64 CC=clang AR=llvm-ar
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -132,8 +132,8 @@ jobs:
       - name: Test the slower x86-64 paths
         if: runner.arch == 'X64'
         run: |
-          VB64_FORCE_SSSE3=1 build/windows-x86_64/test.exe
-          VB64_FORCE_SCALAR=1 build/windows-x86_64/test.exe
+          VB64_FORCE_SSSE3=1 VB64_EXPECT_IMPL=x86_64-ssse3 build/windows-x86_64/test.exe
+          VB64_FORCE_SCALAR=1 VB64_EXPECT_IMPL=x86_64-scalar build/windows-x86_64/test.exe
       - run: make shared ${{ matrix.target }}
       - run: make go-test ${{ matrix.target }}
       - name: Install and test the Python package
@@ -167,5 +167,5 @@ jobs:
       - run: make test ARCH=${{ matrix.arch }}
       - name: Test the scalar i686 path
         if: matrix.arch == 'i686'
-        run: VB64_FORCE_SCALAR=1 qemu-i386 -L /usr/i686-linux-gnu build/i686/test
+        run: VB64_FORCE_SCALAR=1 VB64_EXPECT_IMPL=i686-scalar qemu-i386 -L /usr/i686-linux-gnu build/i686/test
       - run: make go-test ARCH=${{ matrix.arch }}

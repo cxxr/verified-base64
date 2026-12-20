@@ -56,6 +56,23 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm pack
+      - name: Install the package and use it
+        run: |
+          mkdir "$RUNNER_TEMP/consumer"
+          cp *.tgz "$RUNNER_TEMP/consumer/"
+          cd "$RUNNER_TEMP/consumer"
+          npm init --yes > /dev/null
+          npm install --no-audit --no-fund ./*.tgz
+          cat > round-trip.mjs <<'EOF'
+          import assert from "node:assert/strict";
+          import { decode, decodeUrl, encode, encodeUrl } from "verified-base64";
+          const bytes = Uint8Array.of(0xfb, 0xff);
+          assert.equal(encode(bytes), "+/8=");
+          assert.equal(encodeUrl(bytes), "-_8");
+          assert.deepEqual(decode("+/8="), bytes);
+          assert.deepEqual(decodeUrl("-_8"), bytes);
+          EOF
+          node round-trip.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-package
@@ -182,7 +199,11 @@ jobs:
         with:
           path: release
           merge-multiple: true
-      - run: cd release && sha256sum -- * | tee SHA256SUMS
+      - name: List the checksums # Written elsewhere first, so that the list is not in itself.
+        run: |
+          (cd release && sha256sum -- *) > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" release/
+          cat release/SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
