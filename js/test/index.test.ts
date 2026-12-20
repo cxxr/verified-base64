@@ -4,6 +4,8 @@ import { describe, test } from "node:test";
 
 import { Base64Error, decode, decodeUrl, encode, encodeUrl } from "../src/index.ts";
 
+type Api = typeof import("../src/index.ts");
+
 interface Form {
   name: string;
   encode: (data: Uint8Array) => string;
@@ -109,6 +111,136 @@ for (const form of forms) {
     });
   });
 }
+
+describe("arguments", () => {
+  const encoders = [encode, encodeUrl] as ((data: unknown) => string)[];
+  const decoders = [decode, decodeUrl] as ((text: unknown) => Uint8Array)[];
+
+  test("anything but bytes is a TypeError", () => {
+    const wrong = [undefined, null, 5, {}, [1, 2, 3], { length: 3 }, { length: 2.4e9 }, new ArrayBuffer(3),
+      new DataView(new ArrayBuffer(3)), new Uint16Array(3), new Uint8ClampedArray(3), new String("Zm9v")];
+    for (const value of wrong) {
+      for (const f of [...encoders, ...decoders]) assert.throws(() => f(value), TypeError);
+    }
+    for (const f of encoders) assert.throws(() => f("seal"), TypeError);
+  });
+
+  test("a view covers only its own part of the buffer", () => {
+    const buffer = Buffer.from("..seal..");
+    assert.equal(encode(buffer.subarray(2, 6)), "c2VhbA==");
+    assert.equal(encode(new Uint8Array(buffer.buffer, buffer.byteOffset + 2, 4)), "c2VhbA==");
+  });
+
+  test("a length that changes between reads changes nothing", () => {
+    class Shifty extends Uint8Array {
+      reads = 0;
+      override get length() {
+        return this.reads++ === 0 ? 3 : 6;
+      }
+    }
+    assert.equal(encode(Shifty.from([115, 101, 97, 108])), "c2VhbA==");
+    assert.deepEqual(decode(Shifty.from(Buffer.from("c2VhbA=="))), Uint8Array.from([115, 101, 97, 108]));
+  });
+
+  test("a resizable buffer works", () => {
+    const buffer = new ArrayBuffer(4, { maxByteLength: 8 });
+    const view = new Uint8Array(buffer);
+    view.set([115, 101, 97, 108]);
+    assert.equal(encode(view), "c2VhbA==");
+    buffer.resize(6);
+    assert.equal(encode(view), "c2VhbAAA");
+  });
+});
+
+describe("memory", () => {
+  /** A fresh copy of the package, and the memory of every module instance it makes. */
+  let copies = 0;
+  async function load(): Promise<{ api: Api; memories: WebAssembly.Memory[] }> {
+    const memories: WebAssembly.Memory[] = [];
+    const api: Api = await import(`../src/index.ts?copy=${copies++}`);
+    const { Instance } = WebAssembly;
+    WebAssembly.Instance = class extends Instance {
+      constructor(module: WebAssembly.Module) {
+        super(module);
+        memories.push(this.exports.memory as WebAssembly.Memory);
+      }
+    };
+    try {
+      api.encode(new Uint8Array());
+      api.encodeUrl(new Uint8Array());
+    } finally {
+      WebAssembly.Instance = Instance;
+    }
+    return { api, memories };
+  }
+  const isClear = (memory: WebAssembly.Memory) => Buffer.from(memory.buffer).every((byte) => byte === 0);
+
+  test("is clear after success, bad input and a failed allocation", async () => {
+    const { api, memories } = await load();
+    assert.equal(memories.length, 2);
+    const secret = randomBytes(3000);
+    for (const [index, encode, decode] of [[0, api.encode, api.decode], [1, api.encodeUrl, api.decodeUrl]] as const) {
+      const memory = memories[index]!;
+      const text = encode(secret);
+      assert.ok(isClear(memory));
+      assert.ok(secret.equals(decode(text)));
+      assert.ok(isClear(memory));
+      for (const bad of [`${text.slice(0, -4)}!!!!`, `${text.slice(0, -4)}\u{1F9AD}AA`]) {
+        assert.throws(() => decode(bad), api.Base64Error);
+        assert.ok(isClear(memory));
+      }
+      memory.grow = () => {
+        throw new RangeError("no memory");
+      };
+      assert.throws(() => encode(randomBytes(1 << 20)), RangeError);
+      assert.ok(isClear(memory));
+      assert.equal(encode(secret), text);
+    }
+  });
+
+  test("holds buffers that end just before, at and just after a page", async () => {
+    const aligned = (n: number) => Math.ceil(n / 16) * 16;
+    const sizes = [];
+    for (let n = 27000; n < 29000; n++) {
+      if (Math.abs(aligned(n) + Math.ceil(n / 3) * 4 - 65536) <= 32) sizes.push(n);
+    }
+    assert.ok(sizes.length > 10);
+    for (const size of sizes) {
+      const { api } = await load();
+      const bytes = randomBytes(size);
+      assert.equal(api.encode(bytes), bytes.toString("base64"));
+      assert.equal(api.encodeUrl(bytes), bytes.toString("base64url"));
+    }
+    for (let length = 37400; length < 37500; length++) {
+      const { api } = await load();
+      const bytes = randomBytes(Math.floor((length * 3) / 4));
+      assert.ok(bytes.equals(api.decodeUrl(bytes.toString("base64url"))));
+      assert.ok(bytes.equals(api.decode(bytes.toString("base64"))));
+    }
+  });
+
+  test("a large call does not keep its memory", async () => {
+    const { api } = await load();
+    const { Instance } = WebAssembly;
+    let instances = 0;
+    WebAssembly.Instance = class extends Instance {
+      constructor(module: WebAssembly.Module) {
+        super(module);
+        instances++;
+      }
+    };
+    try {
+      api.encode(randomBytes(1000));
+      assert.equal(instances, 0);
+      api.encode(new Uint8Array(20 << 20));
+      api.encode(randomBytes(1000));
+      api.encode(randomBytes(1000));
+      assert.equal(instances, 1);
+    } finally {
+      WebAssembly.Instance = Instance;
+    }
+  });
+});
 
 test("encodes a JWT header", () => {
   const header = new TextEncoder().encode('{"alg":"HS256","typ":"JWT"}');
