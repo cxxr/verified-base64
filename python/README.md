@@ -16,7 +16,8 @@ vb64.impl()                # 'aarch64-neon'
 
 `encode` takes any bytes-like object. `decode` takes a bytes-like object or an
 ASCII `str`, and raises `vb64.Error` (a subclass of `binascii.Error`) on
-whitespace, non-alphabet characters, bad padding or non-zero trailing bits.
+whitespace, non-alphabet or non-ASCII characters, bad padding or non-zero
+trailing bits.
 `encode_url` and `decode_url` do the same for unpadded base64url, the form
 JWTs use. `decode_url` rejects `=`, `+` and `/`.
 At 64 KiB and above the extension releases the GIL for exact `bytes` inputs
@@ -26,6 +27,6 @@ the whole call. Synchronize native writers or use an immutable copy. The
 extension requires the GIL and no longer opts into free-threaded execution.
 The Python decoder branches on validity and output length.
 
-From the repository root, install with `pip install .` or build in place and
-run the tests with `make py-test`. On Windows, put MinGW-w64's `gcc` on `PATH`
+From the repository root, install with `pip install .`, or run the tests with
+`make py-test`. On Windows, put MinGW-w64's `gcc` on `PATH`
 first.

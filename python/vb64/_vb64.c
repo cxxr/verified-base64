@@ -15,10 +15,11 @@ static module_state *get_state(PyObject *module) {
   return (module_state *)PyModule_GetState(module);
 }
 
-static int get_source(PyObject *obj, Py_buffer *view, int allow_str) {
-  if (allow_str && PyUnicode_Check(obj)) {
+/* Takes a str too if str_error is given, and raises that if it is not ASCII. */
+static int get_source(PyObject *obj, Py_buffer *view, PyObject *str_error) {
+  if (str_error != NULL && PyUnicode_Check(obj)) {
     if (!PyUnicode_IS_ASCII(obj)) {
-      PyErr_SetString(PyExc_ValueError,
+      PyErr_SetString(str_error,
                       "string argument should contain only ASCII characters");
       return -1;
     }
@@ -50,7 +51,7 @@ static const codec url_codec = {vb64url_encoded_len, vb64url_encode, vb64url_dec
 
 static PyObject *encode_with(const codec *c, PyObject *arg) {
   Py_buffer src;
-  if (get_source(arg, &src, 0) < 0) return NULL;
+  if (get_source(arg, &src, NULL) < 0) return NULL;
   size_t n = (size_t)src.len;
   if (n > (size_t)(PY_SSIZE_T_MAX / 4) * 3) {
     release_source(&src);
@@ -74,8 +75,9 @@ static PyObject *encode_with(const codec *c, PyObject *arg) {
 }
 
 static PyObject *decode_with(const codec *c, PyObject *module, PyObject *arg) {
+  PyObject *error = get_state(module)->error;
   Py_buffer src;
-  if (get_source(arg, &src, 1) < 0) return NULL;
+  if (get_source(arg, &src, error) < 0) return NULL;
   size_t n = (size_t)src.len;
   size_t capacity = c->decode_capacity(n);
   PyObject *out = PyBytes_FromStringAndSize(NULL, (Py_ssize_t)capacity);
@@ -95,7 +97,7 @@ static PyObject *decode_with(const codec *c, PyObject *module, PyObject *arg) {
   release_source(&src);
   if (got < 0) {
     Py_DECREF(out);
-    PyErr_SetString(get_state(module)->error, c->invalid);
+    PyErr_SetString(error, c->invalid);
     return NULL;
   }
   if ((size_t)got != capacity && _PyBytes_Resize(&out, (Py_ssize_t)got) < 0)
@@ -153,7 +155,7 @@ static int vb64_exec(PyObject *module) {
   if (base == NULL) return -1;
   module_state *st = get_state(module);
   st->error = PyErr_NewExceptionWithDoc(
-      "vb64.Error", "Raised when input is not strict padded base64.", base, NULL);
+      "vb64.Error", "Raised when input is not strict base64 of the expected form.", base, NULL);
   Py_DECREF(base);
   if (st->error == NULL) return -1;
   Py_INCREF(st->error);
@@ -174,6 +176,8 @@ static int vb64_clear(PyObject *module) {
   return 0;
 }
 
+static void vb64_free(void *module) { vb64_clear((PyObject *)module); }
+
 static PyModuleDef_Slot vb64_slots[] = {
     {Py_mod_exec, vb64_exec},
 #ifdef Py_mod_multiple_interpreters
@@ -190,6 +194,7 @@ static struct PyModuleDef vb64_module = {
     .m_slots = vb64_slots,
     .m_traverse = vb64_traverse,
     .m_clear = vb64_clear,
+    .m_free = vb64_free,
 };
 
 PyMODINIT_FUNC PyInit__vb64(void) { return PyModuleDef_Init(&vb64_module); }

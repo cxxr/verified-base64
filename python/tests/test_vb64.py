@@ -1,10 +1,14 @@
 import base64
 import binascii
+import gc
+import importlib.util
 import os
 import random
+import sys
 import threading
 import time
 import unittest
+import weakref
 
 import vb64
 
@@ -56,8 +60,9 @@ class DecodeTest(unittest.TestCase):
     def test_error_type(self):
         self.assertTrue(issubclass(vb64.Error, binascii.Error))
         self.assertTrue(issubclass(vb64.Error, ValueError))
-        with self.assertRaises(ValueError):
-            vb64.decode("é===")
+        for decode in (vb64.decode, vb64.decode_url):
+            with self.assertRaises(vb64.Error):
+                decode("é===")
 
     def test_agrees_with_canonical_stdlib(self):
         rng = random.Random(1)
@@ -127,6 +132,48 @@ class UrlTest(unittest.TestCase):
                     vb64.decode_url(s)
             else:
                 self.assertEqual(vb64.decode_url(s), want, s)
+
+
+class ResourceTest(unittest.TestCase):
+    CALLS = [(vb64.encode, b"some bytes", True), (vb64.encode_url, b"some bytes", True),
+             (vb64.decode, b"c2VhbA==", True), (vb64.decode, b"c2VhbB==", False),
+             (vb64.decode_url, b"c2VhbA", True), (vb64.decode_url, b"c2VhbB", False)]
+
+    def call(self, function, data, valid):
+        if valid:
+            function(data)
+        else:
+            self.assertRaises(vb64.Error, function, data)
+
+    def test_keeps_no_reference_to_the_input(self):
+        for function, data, valid in self.CALLS:
+            sources = [bytes(bytearray(data)), bytearray(data)]
+            if function in (vb64.decode, vb64.decode_url):
+                sources.append(bytearray(data).decode())
+            for source in sources:
+                before = sys.getrefcount(source)
+                for _ in range(10):
+                    self.call(function, source, valid)
+                self.assertEqual(sys.getrefcount(source), before)
+
+    def test_releases_the_buffer(self):
+        for function, data, valid in self.CALLS:
+            source = bytearray(data)
+            self.call(function, source, valid)
+            source.append(0)  # BufferError while the buffer is exported
+
+    def test_unloading_frees_the_module_state(self):
+        spec = importlib.util.find_spec("vb64._vb64")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertIsNot(module.Error, vb64.Error)
+        error = weakref.ref(module.Error)
+        # An interpreter that shuts down empties the module first, so that only
+        # m_free is left to release the state.
+        vars(module).clear()
+        del module
+        gc.collect()
+        self.assertIsNone(error())
 
 
 class ThreadTest(unittest.TestCase):

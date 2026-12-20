@@ -1,26 +1,11 @@
-import os
-import platform
 import sys
 
 from setuptools import Extension, setup
 from setuptools.command.build_ext import build_ext
 
-ASM_BY_MACHINE = {
-    "arm64": "aarch64.S",
-    "aarch64": "aarch64.S",
-    "x86_64": "x86_64.S",
-    "amd64": "x86_64.S",
-    "armv7l": "armv7.S",
-    "i686": "i686.S",
-    "i386": "i686.S",
-}
-
-
-def asm_source():
-    machine = os.environ.get("VB64_ARCH") or platform.machine().lower()
-    if machine not in ASM_BY_MACHINE:
-        sys.exit(f"vb64: no assembly implementation for {machine!r}")
-    return f"asm/{ASM_BY_MACHINE[machine]}"
+# Each file is empty on the other architectures. The compiler decides, so that a
+# universal2 build on macOS or a 32-bit Python on a 64-bit kernel gets the right one.
+ASSEMBLY = ["asm/aarch64.S", "asm/armv7.S", "asm/i686.S", "asm/x86_64.S"]
 
 
 class BuildExt(build_ext):
@@ -40,7 +25,7 @@ setup(
     ext_modules=[
         Extension(
             "vb64._vb64",
-            sources=["python/vb64/_vb64.c", "src/dispatch.c", asm_source()],
+            sources=["python/vb64/_vb64.c", "src/dispatch.c", *ASSEMBLY],
             include_dirs=["include"],
             depends=["include/vb64.h"],
         )
