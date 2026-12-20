@@ -36,15 +36,17 @@ size. See the [benchmarks](IMPLEMENTATION.md#performance).
 
 ## Try it
 
-The packages are not published yet, so run these from the repository root. They
-need Linux or macOS on AArch64 or x86-64, and all but TypeScript need a C
-compiler that supports C11 atomics. The generated code ships with the source,
-so you can build without Lean. There are separate instructions for
-[Windows](IMPLEMENTATION.md#windows), [ARMv7 and i686](IMPLEMENTATION.md#selecting-a-target).
+Python, Go and TypeScript install with their usual tools. C and Java build from
+a checkout of this repository. Go, C and Java need a C compiler that supports
+C11 atomics. The generated code ships with the source, so you can build without
+Lean. There are separate instructions for [Windows](IMPLEMENTATION.md#windows),
+[ARMv7 and i686](IMPLEMENTATION.md#selecting-a-target).
 
 ### Python
 
-In a CPython 3.9+ virtual environment, run `python3 -m pip install .`.
+```sh
+pip install vb64
+```
 
 ```python
 import vb64
@@ -89,7 +91,7 @@ cc -Iinclude seal.c "build/$arch/libvb64.a" -o seal
 </details>
 
 <details>
-<summary><strong>Go</strong> · Build and run a round trip</summary>
+<summary><strong>Go</strong> · Install and run a round trip</summary>
 
 Save this as `seal.go`. The [Go package](go/vb64.go) uses cgo and Go 1.22+.
 
@@ -113,7 +115,9 @@ func main() {
 ```
 
 ```sh
-(cd go && go run ../seal.go)
+go mod init seal
+go get github.com/cxxr/verified-base64/go
+go run seal.go
 ```
 
 </details>
@@ -143,20 +147,21 @@ java --enable-native-access=ALL-UNNAMED -cp build/java/verified-base64.jar Seal.
 </details>
 
 <details>
-<summary><strong>TypeScript</strong> · Run a round trip</summary>
+<summary><strong>TypeScript</strong> · Install and run a round trip</summary>
 
-Save this as `seal.ts`. The [TypeScript package](js/README.md) runs as
-WebAssembly and needs no C compiler. Node 24 or later runs the source directly.
+Save this as `seal.mts`. The [TypeScript package](js/README.md) runs as
+WebAssembly and needs no C compiler. Node 24 or later runs TypeScript directly.
 
 ```ts
-import { decode, encode } from "./js/src/index.ts";
+import { decode, encode } from "verified-base64";
 
 const text = encode(new TextEncoder().encode("seal"));
 console.log(text, new TextDecoder().decode(decode(text))); // c2VhbA== seal
 ```
 
 ```sh
-node seal.ts
+npm install verified-base64
+node seal.mts
 ```
 
 </details>

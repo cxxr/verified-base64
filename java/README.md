@@ -47,6 +47,7 @@ for each call. That takes roughly 0.1 ms per megabyte.
 
 ## Development
 
-`make java` in the repository root builds `build/java/verified-base64.jar` with
-a library for this platform. `make java-test` builds it and tests against
-`java.util.Base64`. Both need only a JDK and a C compiler.
+The package is not on Maven Central yet. `make java` in the repository root
+builds `build/java/verified-base64.jar` with a library for this platform.
+`make java-test` builds it and tests against `java.util.Base64`. Both need only a
+JDK and a C compiler.
