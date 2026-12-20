@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What Maven Central publishes. The Makefile builds the jar and fills in the version. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>me.seancassidy</groupId>
+  <artifactId>verified-base64</artifactId>
+  <version>@VERSION@</version>
+
+  <name>verified-base64</name>
+  <description>Strict base64 and base64url, backed by assembly proven correct in Lean</description>
+  <url>https://github.com/cxxr/verified-base64</url>
+
+  <licenses>
+    <license>
+      <name>MIT</name>
+      <url>https://github.com/cxxr/verified-base64/blob/main/LICENSE</url>
+    </license>
+  </licenses>
+
+  <developers>
+    <developer>
+      <name>Sean Cassidy</name>
+      <email>sean.a.cassidy@gmail.com</email>
+      <organization>Sean Cassidy</organization>
+      <organizationUrl>https://www.seancassidy.me</organizationUrl>
+    </developer>
+  </developers>
+
+  <scm>
+    <connection>scm:git:https://github.com/cxxr/verified-base64.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/cxxr/verified-base64.git</developerConnection>
+    <url>https://github.com/cxxr/verified-base64</url>
+  </scm>
+</project>

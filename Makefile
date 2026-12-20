@@ -45,7 +45,7 @@ endif
 
 LIB_OBJS := $(BUILD)/asm.o $(BUILD)/dispatch.o
 
-.PHONY: all shared dist test test-tsan test-assembly test-exports bench go-test sync-go check-go js-test sync-js check-js java java-test py-test proofs asm check-asm clean
+.PHONY: all shared dist test test-tsan test-assembly test-exports bench go-test sync-go check-go js-test sync-js check-js java java-test maven py-test proofs asm check-asm clean
 all: $(BUILD)/libvb64.a
 shared: $(SHARED)
 
@@ -135,6 +135,22 @@ java: $(JAVA_NATIVE)
 java-test: java
 	javac --release 22 -Xlint:all -Werror -cp $(JAR) -d $(JAVA_OUT)/test $(shell find java/src/test -name '*.java')
 	java --enable-native-access=ALL-UNNAMED -cp "$(JAR)$(PATH_SEP)$(JAVA_OUT)/test" me.seancassidy.vb64.VerifiedBase64Test
+
+# The files that Maven Central takes, unsigned, in one archive for java/sign.sh.
+# Set MAVEN_JAR to package a jar that is already built.
+VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
+MAVEN := build/maven/me/seancassidy/verified-base64/$(VERSION)/verified-base64-$(VERSION)
+MAVEN_JAR ?= $(JAR)
+maven: $(if $(filter $(JAR),$(MAVEN_JAR)),java)
+	rm -rf build/maven $(JAVA_OUT)/javadoc
+	mkdir -p $(dir $(MAVEN)) $(JAVA_OUT)
+	cp $(MAVEN_JAR) $(MAVEN).jar
+	sed 's/@VERSION@/$(VERSION)/' java/pom.template.xml > $(MAVEN).pom
+	jar --create --file $(MAVEN)-sources.jar -C java/src/main/java . -C . LICENSE
+	javadoc -quiet -Werror -Xdoclint:all,-missing --release 22 -d $(JAVA_OUT)/javadoc \
+	  -windowtitle verified-base64 $(shell find java/src/main -name '*.java')
+	jar --create --file $(MAVEN)-javadoc.jar -C $(JAVA_OUT)/javadoc .
+	tar -czf $(JAVA_OUT)/verified-base64-$(VERSION)-maven-unsigned.tar.gz -C build/maven me
 
 # Builds the CPython extension without setuptools and runs its tests.
 PYTHON ?= python3

@@ -487,11 +487,17 @@ Windows.
 
 Pushing a `v*` tag runs [the release workflow](.github/workflows/release.yml).
 It tests and collects Python wheels, the source package, the npm package, a jar
-with every platform's library, one archive of native libraries per platform and
-a `SHA256SUMS` file in the `release` artifact. It publishes nothing. Set the version in
-[pyproject.toml](pyproject.toml) and [package.json](js/package.json) first.
-Go reads its own tag for the same commit, for example `go/v0.1.0`, because its
-module is in a subfolder. `make dist` builds the archive for one platform.
+with every platform's library, the files for Maven Central, one archive of native
+libraries per platform and a `SHA256SUMS` file in the `release` artifact. It
+publishes nothing. Set the version in [pyproject.toml](pyproject.toml), which the
+Maven files use too, and in [package.json](js/package.json) first. Go reads its
+own tag for the same commit, for example `go/v0.1.0`, because its module is in a
+subfolder. `make dist` builds the archive for one platform.
+
+Maven Central wants every file signed. [java/sign.sh](java/sign.sh) takes
+`verified-base64-<version>-maven-unsigned.tar.gz` from the artifact, signs its
+files with your GPG key and makes the zip to upload. `make maven` builds the
+unsigned archive locally, with a jar for this platform only.
 
 ### Regression coverage
 
