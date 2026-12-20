@@ -1,6 +1,6 @@
 {
   "name": "verified-base64",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Strict base64 and base64url, backed by WebAssembly proven correct in Lean",
   "license": "MIT",
   "repository": {
