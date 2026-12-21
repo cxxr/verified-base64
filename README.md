@@ -36,9 +36,9 @@ size. See the [benchmarks](IMPLEMENTATION.md#performance).
 
 ## Try it
 
-Python, Go and TypeScript install with their usual tools. C and Java build from
-a checkout of this repository. Go, C and Java need a C compiler that supports
-C11 atomics. The generated code ships with the source, so you can build without
+Python, Go, Java and TypeScript install with their usual tools. C builds from a
+checkout of this repository. Go and C need a C compiler that supports C11
+atomics. The generated code ships with the source, so you can build without
 Lean. There are separate instructions for [Windows](IMPLEMENTATION.md#windows),
 [ARMv7 and i686](IMPLEMENTATION.md#selecting-a-target).
 
@@ -123,10 +123,11 @@ go run seal.go
 </details>
 
 <details>
-<summary><strong>Java</strong> · Build and run a round trip</summary>
+<summary><strong>Java</strong> · Install and run a round trip</summary>
 
-Save this as `Seal.java`. The [Java package](java/README.md) needs JDK 22 or
-later and uses no JNI.
+The [Java package](java/README.md) is on Maven Central as
+`me.seancassidy:verified-base64:0.1.1`. It needs JDK 22 or later and uses no
+JNI. To try it without a build tool, save this as `Seal.java`.
 
 ```java
 import me.seancassidy.vb64.VerifiedBase64;
@@ -140,8 +141,8 @@ public class Seal {
 ```
 
 ```sh
-make java
-java --enable-native-access=ALL-UNNAMED -cp build/java/verified-base64.jar Seal.java
+curl -O https://repo1.maven.org/maven2/me/seancassidy/verified-base64/0.1.1/verified-base64-0.1.1.jar
+java --enable-native-access=ALL-UNNAMED -cp verified-base64-0.1.1.jar Seal.java
 ```
 
 </details>

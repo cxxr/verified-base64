@@ -497,7 +497,8 @@ subfolder. `make dist` builds the archive for one platform.
 Maven Central wants every file signed. [java/sign.sh](java/sign.sh) takes
 `verified-base64-<version>-maven-unsigned.tar.gz` from the artifact, signs its
 files with your GPG key and makes the zip to upload. `make maven` builds the
-unsigned archive locally, with a jar for this platform only.
+unsigned archive locally, with a jar for this platform only. Once the version is
+live, update it in [README.md](README.md) and [java/README.md](java/README.md).
 
 ### Regression coverage
 

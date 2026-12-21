@@ -3,6 +3,18 @@
 Strict Base64 and base64url for Java 22 and later, backed by assembly that is
 proven correct in Lean. No dependencies.
 
+```kotlin
+implementation("me.seancassidy:verified-base64:0.1.1") // Gradle
+```
+
+```xml
+<dependency>
+  <groupId>me.seancassidy</groupId>
+  <artifactId>verified-base64</artifactId>
+  <version>0.1.1</version>
+</dependency>
+```
+
 ```java
 import me.seancassidy.vb64.VerifiedBase64;
 
@@ -47,7 +59,6 @@ for each call. That takes roughly 0.1 ms per megabyte.
 
 ## Development
 
-The package is not on Maven Central yet. `make java` in the repository root
-builds `build/java/verified-base64.jar` with a library for this platform.
-`make java-test` builds it and tests against `java.util.Base64`. Both need only a
-JDK and a C compiler.
+`make java` in the repository root builds `build/java/verified-base64.jar` with a
+library for this platform. `make java-test` builds it and tests against
+`java.util.Base64`. Both need only a JDK and a C compiler.
