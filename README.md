@@ -188,4 +188,9 @@ Run `make test` for the native tests, or `make go-test`, `make java-test`,
 `elan`, run `make check-asm` to check the proofs and compare the generated code
 with the checked-in files.
 
+## Credits
+
+Inspired by [verified-garbage](https://github.com/pyca/verified-garbage) by Alex Gaynor
+and Paul Kehrer, which writes cryptography as assembly proven correct in Lean.
+
 **[Implementation guide](IMPLEMENTATION.md)** · [Target support](IMPLEMENTATION.md#target-guide) · [Tests](IMPLEMENTATION.md#building-and-testing) · [Benchmarks](IMPLEMENTATION.md#performance) · [MIT license](LICENSE)
